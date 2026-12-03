@@ -125,6 +125,52 @@ class UpdateReadmeTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(self.data_path.read_bytes())["seed/repo"], seed)
 
+    def test_unresolved_seed_rate_limit_stops_the_refresh(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/seed/first\nhttps://github.com/seed/second\n",
+            encoding="utf-8",
+        )
+        seed_url = f"{update_readme.GITHUB_API}/repos/seed/first"
+        for retry_after, attempts, waits in [("180", 1, []), ("7", 3, [7, 7])]:
+            with self.subTest(retry_after=retry_after):
+                self.get.reset_mock()
+                self.sleep.reset_mock()
+                self.get.return_value = github_response(
+                    429,
+                    {"message": "You have exceeded a secondary rate limit"},
+                    {"Retry-After": retry_after},
+                )
+
+                self.assertEqual(update_readme.main(), 1)
+
+                self.assert_catalog_unchanged()
+                self.assertEqual(
+                    [call.args[0] for call in self.get.call_args_list],
+                    [seed_url] * attempts,
+                )
+                self.assertEqual([call.args[0] for call in self.sleep.call_args_list], waits)
+
+    def test_missing_optional_seed_still_allows_catalog_update(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/seed/missing\n", encoding="utf-8"
+        )
+        self.get.side_effect = [
+            github_response(404, {"message": "Not Found"}),
+            search_response(),
+            search_response(),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        self.assertEqual(self.get.call_count, 3)
+        self.assertIn(
+            "_No repositories found in this update._",
+            self.readme_path.read_text(encoding="utf-8"),
+        )
+        self.assertEqual(
+            json.loads(self.data_path.read_bytes()), json.loads(self.existing_data)
+        )
+
     def test_rate_limited_search_honors_retry_after(self):
         repo = repository("new/repo")
         self.get.side_effect = [

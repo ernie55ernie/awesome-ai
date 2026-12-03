@@ -122,6 +122,10 @@ class GitHubRequestError(Exception):
     """A GitHub request did not produce a usable response."""
 
 
+class GitHubRateLimitError(GitHubRequestError):
+    """A GitHub rate limit could not be cleared within the retry budget."""
+
+
 def github_headers() -> dict[str, str]:
     headers = {
         "Accept": "application/vnd.github.v3+json",
@@ -150,24 +154,23 @@ def retry_after_seconds(value: str) -> float | None:
     return max(0, retry_at.timestamp() - time.time())
 
 
-def github_retry_delay(response: requests.Response, attempt: int, backoff: float) -> float | None:
+def github_rate_limit_delay(response: requests.Response, attempt: int) -> float | None:
     status = response.status_code
     exhausted = response.headers.get("X-RateLimit-Remaining") == "0"
     retry_after = response.headers.get("Retry-After", "")
     forbidden_due_to_limit = status == 403 and (
         exhausted or retry_after or "rate limit" in response.text.lower()
     )
-    if status == 429 or forbidden_due_to_limit:
-        delay = retry_after_seconds(retry_after)
-        reset = response.headers.get("X-RateLimit-Reset", "")
-        if exhausted and reset.isdecimal():
-            delay = max(delay or 0, int(reset) - time.time())
-        if delay is None:
-            delay = 60 * 2 ** (attempt - 1)
-        return max(backoff, delay)
-    if 500 <= status < 600:
-        return max(backoff, retry_after_seconds(retry_after) or 0)
-    return None
+    if status != 429 and not forbidden_due_to_limit:
+        return None
+
+    delay = retry_after_seconds(retry_after)
+    reset = response.headers.get("X-RateLimit-Reset", "")
+    if exhausted and reset.isdecimal():
+        delay = max(delay or 0, int(reset) - time.time())
+    if delay is None:
+        return 60 * 2 ** (attempt - 1)
+    return delay
 
 
 def parse_github_response(response: requests.Response, *, search: bool) -> dict[str, Any]:
@@ -197,7 +200,9 @@ def github_get(
     minimum_delay = search_interval(headers) if search else 1
 
     for attempt in range(1, GITHUB_MAX_ATTEMPTS + 1):
-        delay: float | None = minimum_delay * 2 ** (attempt - 1)
+        backoff = minimum_delay * 2 ** (attempt - 1)
+        delay: float | None = backoff
+        error_type: type[GitHubRequestError] = GitHubRequestError
         try:
             response = requests.get(
                 f"{GITHUB_API}{path}",
@@ -208,7 +213,15 @@ def github_get(
             if response.status_code == 200:
                 return parse_github_response(response, search=search)
             reason = f"HTTP {response.status_code}"
-            delay = github_retry_delay(response, attempt, delay)
+            rate_limit_delay = github_rate_limit_delay(response, attempt)
+            if rate_limit_delay is not None:
+                error_type = GitHubRateLimitError
+                delay = max(backoff, rate_limit_delay)
+            elif 500 <= response.status_code < 600:
+                retry_after = retry_after_seconds(response.headers.get("Retry-After", ""))
+                delay = max(backoff, retry_after or 0)
+            else:
+                delay = None
         except (
             requests.Timeout,
             requests.ConnectionError,
@@ -221,16 +234,18 @@ def github_get(
         if delay is None or attempt == GITHUB_MAX_ATTEMPTS:
             break
         if delay > GITHUB_MAX_RETRY_DELAY:
-            raise GitHubRequestError(f"{reason} requires a {delay:.0f}s wait, exceeding the retry limit")
+            raise error_type(f"{reason} requires a {delay:.0f}s wait, exceeding the retry limit")
         print(f"GitHub request to {path} failed ({reason}). Retrying in {delay:.1f}s.", file=sys.stderr)
         time.sleep(delay)
 
-    raise GitHubRequestError(f"{reason} after {attempt} attempt(s)")
+    raise error_type(f"{reason} after {attempt} attempt(s)")
 
 
 def fetch_github_repo_info(owner: str, name: str) -> dict[str, Any] | None:
     try:
         return github_get(f"/repos/{owner}/{name}")
+    except GitHubRateLimitError:
+        raise
     except GitHubRequestError as exc:
         print(f"Skipping seed {owner}/{name} ({exc}).", file=sys.stderr)
         return None
@@ -330,7 +345,15 @@ def main() -> int:
                     full_name = f"{owner}/{name}"
                     if full_name not in local_data:
                         print(f"Fetching seed repo: {full_name}")
-                        info = fetch_github_repo_info(owner, name)
+                        try:
+                            info = fetch_github_repo_info(owner, name)
+                        except GitHubRateLimitError as exc:
+                            print(
+                                f"GitHub rate limit blocked seed {full_name} ({exc}). "
+                                "Kept the existing README and cache.",
+                                file=sys.stderr,
+                            )
+                            return 1
                         if info:
                             local_data[full_name] = info
                         time.sleep(1) # Rate limit padding
