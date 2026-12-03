@@ -25,12 +25,14 @@ def search_response(*items, incomplete=False):
     )
 
 
-def repository(name):
+def repository(name, *, visibility="public", private=False):
     return {
         "full_name": name,
         "name": name.split("/")[-1],
         "html_url": f"https://github.com/{name}",
         "stargazers_count": 500,
+        "visibility": visibility,
+        "private": private,
     }
 
 
@@ -44,7 +46,9 @@ class UpdateReadmeTests(unittest.TestCase):
         self.seed_sources_path = root / "data" / "seed_sources.txt"
         self.data_path.parent.mkdir()
         self.existing_readme = b"# Last good catalog\n\nKeep this on failures.\n"
-        self.existing_data = b'{ "previous/repo": { "stargazers_count": 700 } }\n'
+        self.existing_data = json.dumps(
+            {"previous/repo": repository("previous/repo")}
+        ).encode() + b"\n"
         self.readme_path.write_bytes(self.existing_readme)
         self.data_path.write_bytes(self.existing_data)
         patches = ExitStack()
@@ -76,7 +80,9 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assert_catalog_unchanged()
         self.assertEqual(status, 1)
         queries = [call.kwargs["params"]["q"] for call in self.get.call_args_list]
-        self.assertEqual(queries, ["first query"] + ["second query"] * 3)
+        self.assertEqual(
+            queries, ["first query is:public"] + ["second query is:public"] * 3
+        )
 
     def test_incomplete_search_retries_without_publishing_partial_results(self):
         partial = search_response(repository("partial/repo"), incomplete=True)
@@ -101,6 +107,46 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertEqual(
             json.loads(self.data_path.read_bytes()), json.loads(self.existing_data)
         )
+
+    def test_refresh_publishes_only_public_repositories(self):
+        def repositories(source):
+            missing_visibility = repository(f"{source}/missing-visibility")
+            del missing_visibility["visibility"]
+            missing_private = repository(f"{source}/missing-private")
+            del missing_private["private"]
+            return [
+                repository(f"{source}/public"),
+                repository(f"{source}/private", visibility="private", private=True),
+                repository(f"{source}/internal", visibility="internal"),
+                repository(f"{source}/conflicting", private=True),
+                missing_visibility,
+                missing_private,
+            ]
+
+        cached = repositories("cached")
+        seeds = repositories("seed")
+        search_results = repositories("search")
+        self.data_path.write_text(
+            json.dumps({repo["full_name"]: repo for repo in cached}), encoding="utf-8"
+        )
+        self.seed_sources_path.write_text(
+            "\n".join(repo["html_url"] for repo in seeds), encoding="utf-8"
+        )
+        self.get.side_effect = [github_response(200, repo) for repo in seeds] + [
+            search_response(*search_results),
+            search_response(),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        public_names = {"cached/public", "seed/public", "search/public"}
+        cache = json.loads(self.data_path.read_bytes())
+        self.assertEqual(set(cache), public_names)
+        readme = self.readme_path.read_text(encoding="utf-8")
+        self.assertIn("[search/public](https://github.com/search/public)", readme)
+        for repo in cached + seeds + search_results:
+            if repo["full_name"] not in public_names:
+                self.assertNotIn(repo["full_name"], readme)
 
     def test_seed_lookup_retries_timeouts_and_uses_request_timeout(self):
         self.seed_sources_path.write_text(
