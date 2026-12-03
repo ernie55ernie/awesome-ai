@@ -31,9 +31,16 @@ For each candidate repo, evaluate:
 1. Relevance to advanced AI research or engineering
 2. Code quality
 3. Documentation quality
-4. Community signal: stars, forks, issues, recent activity (must have >20 stars and active in the last year)
+4. Community signal and activity. Automatic entries must meet the category search's star threshold and have at least 100 stars. Their GitHub `pushed_at` timestamp must include a timezone and be at or after the cutoff of 365 days before the refresh starts in UTC.
 5. Reproducibility: examples, notebooks, datasets, papers
-6. License clarity
+6. License clarity. Automatic entries require a GitHub-detected `license.spdx_id`. Treat missing or blank values and placeholders such as `N/A`, `NOASSERTION`, `NONE`, `OTHER`, and `UNKNOWN` as unverified.
 
-Output format:
-Generate a clean `README.md` in Awesome List style, grouped by the scope topics above. Each item should list its name, description, primary language, stars, forks, last updated time, and license.
+## Reviewed exceptions
+
+Propose an exception in a pull request with the repository URL, category, and reason for inclusion. For a notable inactive project, link to the last release or maintenance activity and explain its continued value. For a custom license, link to the published terms and describe the permissions and restrictions that support inclusion.
+
+A maintainer reviews the evidence and records the repository, rationale, evidence links, and approval PR in this section. Approved exceptions are tracked here as a manual list. The generated README applies the automatic activity and license criteria above.
+
+## Output format
+
+Generate a clean `README.md` in Awesome List style, grouped by the scope topics above. Each item should list its name, description, primary language, stars, forks, last push date, and license.

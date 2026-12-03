@@ -119,6 +119,8 @@ NEGATIVE_KEYWORDS = {
 CATEGORY_LIMIT = 10
 QUERY_RESULT_LIMIT = 10
 MIN_STARS = 100
+ACTIVITY_WINDOW_DAYS = 365
+UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
 
 CATALOG_FIELD_TYPES = {
     "full_name": (str,),
@@ -317,7 +319,7 @@ def save_local_data(data: dict[str, Any]) -> None:
     with open(DATA_PATH, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
 
-def is_valid_repo(repo_info: dict[str, Any]) -> bool:
+def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) -> bool:
     if not repo_info:
         return False
     if repo_info.get("stargazers_count", 0) < MIN_STARS:
@@ -327,7 +329,20 @@ def is_valid_repo(repo_info: dict[str, Any]) -> bool:
     for kw in NEGATIVE_KEYWORDS:
         if kw in desc or kw in name:
             return False
-    return True
+
+    pushed_at = repo_info.get("pushed_at")
+    if not isinstance(pushed_at, str):
+        return False
+    try:
+        last_push = dt.datetime.fromisoformat(pushed_at.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if last_push.tzinfo is None or last_push < activity_cutoff:
+        return False
+
+    license_info = repo_info.get("license")
+    license_id = license_info.get("spdx_id") if isinstance(license_info, dict) else None
+    return isinstance(license_id, str) and license_id.strip().upper() not in UNVERIFIED_LICENSE_IDS
 
 def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
     """Render each category in its supplied ranking order."""
@@ -379,6 +394,7 @@ def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
 
 def main() -> int:
     print("Starting Awesome-AI update...")
+    activity_cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
     local_data = load_local_data()
     
     # Process seed sources
@@ -430,7 +446,7 @@ def main() -> int:
             for repo in results:
                 full_name = repo["full_name"]
                 local_data[full_name] = repo
-                if is_valid_repo(repo):
+                if is_valid_repo(repo, activity_cutoff=activity_cutoff):
                     candidates.setdefault(full_name.casefold(), repo)
 
         categories_data[cat] = sorted(

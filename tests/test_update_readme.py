@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from contextlib import ExitStack
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -31,6 +32,8 @@ def repository(name, *, visibility="public", private=False):
         "name": name.split("/")[-1],
         "html_url": f"https://github.com/{name}",
         "stargazers_count": 500,
+        "pushed_at": datetime.now(timezone.utc).isoformat(),
+        "license": {"spdx_id": "MIT"},
         "visibility": visibility,
         "private": private,
     }
@@ -137,6 +140,54 @@ class UpdateReadmeTests(unittest.TestCase):
             + ["owner/alpha"],
         )
 
+    def test_refresh_filters_candidates_by_activity_and_license(self):
+        now = datetime(2026, 12, 3, 12, 30, tzinfo=timezone.utc)
+        cutoff = now - timedelta(days=365)
+        at_cutoff = {"pushed_at": cutoff.isoformat().replace("+00:00", "Z")}
+        eligible = repository("owner/eligible") | at_cutoff
+        missing_push = repository("owner/missing-push")
+        del missing_push["pushed_at"]
+        rejected_activity = [
+            repository("owner/older")
+            | {"pushed_at": (cutoff - timedelta(seconds=1)).isoformat()},
+            missing_push,
+            repository("owner/malformed-push") | {"pushed_at": "not-a-date"},
+            repository("owner/naive-push")
+            | {"pushed_at": cutoff.replace(tzinfo=None).isoformat()},
+        ]
+        rejected_licenses = [
+            repository(f"owner/unverified-{index}") | at_cutoff | {"license": license_info}
+            for index, license_info in enumerate(
+                [
+                    None,
+                    {"spdx_id": None},
+                    {"spdx_id": " "},
+                    {"spdx_id": " noassertion "},
+                    {"spdx_id": "n/a"},
+                    {"spdx_id": "none"},
+                    {"spdx_id": "other"},
+                    {"spdx_id": "unknown"},
+                ]
+            )
+        ]
+        self.get.side_effect = [
+            search_response(eligible, *rejected_activity),
+            search_response(*rejected_licenses),
+        ]
+
+        with (
+            patch.object(update_readme, "CATEGORY_LIMIT", 20),
+            patch.object(update_readme.dt, "datetime", wraps=datetime) as clock,
+        ):
+            clock.now.return_value = now
+            self.assertEqual(update_readme.main(), 0)
+
+        readme = self.readme_path.read_text(encoding="utf-8")
+        self.assertIn("[owner/eligible](https://github.com/owner/eligible)", readme)
+        for rejected in rejected_activity + rejected_licenses:
+            with self.subTest(repository=rejected["full_name"]):
+                self.assertNotIn(f'[{rejected["full_name"]}]', readme)
+
     def test_refresh_publishes_only_public_repositories(self):
         def repositories(source):
             missing_visibility = repository(f"{source}/missing-visibility")
@@ -178,13 +229,14 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assertNotIn(repo["full_name"], readme)
 
     def test_refresh_saves_only_catalog_fields_from_all_sources(self):
+        pushed_at = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
         expected = {
             name: repository(name)
             | {
                 "description": "Catalog summary",
                 "language": "Python",
                 "forks_count": 12,
-                "pushed_at": "2026-04-05T06:07:08Z",
+                "pushed_at": pushed_at,
                 "license": {"spdx_id": "MIT"},
             }
             for name in ("cached/public", "seed/public", "search/public")
@@ -222,7 +274,7 @@ class UpdateReadmeTests(unittest.TestCase):
         readme = self.readme_path.read_text(encoding="utf-8")
         self.assertIn(
             "[search/public](https://github.com/search/public) — Catalog summary "
-            "`Python` · ⭐ 500 · forks 12 · updated 2026-04-05 · license MIT",
+            f"`Python` · ⭐ 500 · forks 12 · updated {pushed_at[:10]} · license MIT",
             readme,
         )
 
