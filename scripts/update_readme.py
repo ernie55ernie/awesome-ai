@@ -2,11 +2,14 @@
 """
 Auto-update README.md for awesome-ai.
 
-Usage:
+Run from the repository root.
+
     python scripts/update_readme.py
 
-Optional:
-    GITHUB_TOKEN=ghp_xxx python scripts/update_readme.py
+GitHub authentication is optional. Set GITHUB_TOKEN in your environment, or
+copy api_keys.template.json to api_keys.json at the repository root and
+replace the GITHUB_TOKEN placeholder in the copy. A nonempty environment
+value takes precedence. Git ignores the local api_keys.json file.
 
 The script searches GitHub repositories, filters candidates, groups them
 into AI-related categories, and rewrites README.md.
