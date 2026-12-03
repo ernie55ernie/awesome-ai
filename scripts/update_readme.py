@@ -330,6 +330,7 @@ def is_valid_repo(repo_info: dict[str, Any]) -> bool:
     return True
 
 def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
+    """Render each category in its supplied ranking order."""
     tz = dt.timezone.utc
     today = dt.datetime.now(tz).strftime('%Y-%m-%d')
     
@@ -356,7 +357,7 @@ def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
             md.append("_No repositories found in this update._\n")
             continue
             
-        for repo in sorted(repos, key=lambda x: x.get("stargazers_count", 0), reverse=True):
+        for repo in repos:
             name = repo.get("full_name")
             url = repo.get("html_url")
             desc = (repo.get("description") or "No description").strip()
@@ -413,7 +414,7 @@ def main() -> int:
     
     for cat, queries in CATEGORIES.items():
         print(f"Processing category: {cat}")
-        cat_repos = []
+        candidates: dict[str, dict[str, Any]] = {}
         for query in queries:
             if search_started:
                 time.sleep(delay_between_searches)
@@ -426,14 +427,16 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 1
-            for r in results:
-                full_name = r["full_name"]
-                local_data[full_name] = r
-                if is_valid_repo(r) and full_name not in [x["full_name"] for x in cat_repos]:
-                    cat_repos.append(r)
-        
-        # Deduplicate and sort
-        categories_data[cat] = cat_repos[:CATEGORY_LIMIT]
+            for repo in results:
+                full_name = repo["full_name"]
+                local_data[full_name] = repo
+                if is_valid_repo(repo):
+                    candidates.setdefault(full_name.casefold(), repo)
+
+        categories_data[cat] = sorted(
+            candidates.values(),
+            key=lambda repo: (-repo["stargazers_count"], repo["full_name"].casefold()),
+        )[:CATEGORY_LIMIT]
     
     md_content = generate_markdown(categories_data)
     save_local_data(local_data)
