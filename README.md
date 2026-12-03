@@ -8,15 +8,15 @@ A curated list of advanced Artificial Intelligence research, frameworks, and dat
 
 - [Large Language Models (LLMs)](#large-language-models-llms)
 - [Computer Vision](#computer-vision)
-- [Audio & Speech Processing](#audio-speech-processing)
-- [Generative Art & Video](#generative-art-video)
-- [AI Agents & Frameworks](#ai-agents-frameworks)
-- [MLOps & Data Engineering](#mlops-data-engineering)
-- [Datasets & Training Data](#datasets-training-data)
+- [Audio & Speech Processing](#audio--speech-processing)
+- [Generative Art & Video](#generative-art--video)
+- [AI Agents & Frameworks](#ai-agents--frameworks)
+- [MLOps & Data Engineering](#mlops--data-engineering)
+- [Datasets & Training Data](#datasets--training-data)
 - [Reinforcement Learning](#reinforcement-learning)
 - [Machine Learning Frameworks](#machine-learning-frameworks)
-- [Ethics, Safety & Alignment](#ethics,-safety-alignment)
-- [Edge AI & Quantization](#edge-ai-quantization)
+- [Ethics, Safety & Alignment](#ethics-safety--alignment)
+- [Edge AI & Quantization](#edge-ai--quantization)
 
 ## Large Language Models (LLMs)
 

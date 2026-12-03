@@ -361,7 +361,8 @@ def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
     ]
     
     for cat in CATEGORIES.keys():
-        anchor = cat.lower().replace(' & ', '-').replace(' ', '-').replace('(', '').replace(')', '')
+        # GitHub keeps one hyphen per space, including around removed punctuation.
+        anchor = re.sub(r"[^\w-]", "", cat.strip().lower().replace(" ", "-"))
         md.append(f"- [{cat}](#{anchor})")
     
     md.append("")
