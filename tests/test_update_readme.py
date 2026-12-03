@@ -148,6 +148,55 @@ class UpdateReadmeTests(unittest.TestCase):
             if repo["full_name"] not in public_names:
                 self.assertNotIn(repo["full_name"], readme)
 
+    def test_refresh_saves_only_catalog_fields_from_all_sources(self):
+        expected = {
+            name: repository(name)
+            | {
+                "description": "Catalog summary",
+                "language": "Python",
+                "forks_count": 12,
+                "pushed_at": "2026-04-05T06:07:08Z",
+                "license": {"spdx_id": "MIT"},
+            }
+            for name in ("cached/public", "seed/public", "search/public")
+        }
+        raw = {
+            name: record
+            | {
+                "temp_clone_token": "synthetic-token",
+                "template_repository": repository(
+                    "template/nonpublic", visibility="private", private=True
+                ),
+                "license": {
+                    "spdx_id": "MIT",
+                    "url": "https://example.invalid/license",
+                    "node_id": "synthetic-license-node",
+                },
+            }
+            for name, record in expected.items()
+        }
+        self.data_path.write_text(
+            json.dumps({"cached/public": raw["cached/public"]}), encoding="utf-8"
+        )
+        self.seed_sources_path.write_text(
+            raw["seed/public"]["html_url"] + "\n", encoding="utf-8"
+        )
+        self.get.side_effect = [
+            github_response(200, raw["seed/public"]),
+            search_response(raw["search/public"]),
+            search_response(),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+        readme = self.readme_path.read_text(encoding="utf-8")
+        self.assertIn(
+            "[search/public](https://github.com/search/public) — Catalog summary "
+            "`Python` · ⭐ 500 · forks 12 · updated 2026-04-05 · license MIT",
+            readme,
+        )
+
     def test_seed_lookup_retries_timeouts_and_uses_request_timeout(self):
         self.seed_sources_path.write_text(
             "https://github.com/seed/repo\n", encoding="utf-8"

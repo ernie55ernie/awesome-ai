@@ -120,6 +120,19 @@ CATEGORY_LIMIT = 10
 QUERY_RESULT_LIMIT = 10
 MIN_STARS = 100
 
+CATALOG_FIELD_TYPES = {
+    "full_name": (str,),
+    "name": (str,),
+    "html_url": (str,),
+    "description": (str, type(None)),
+    "language": (str, type(None)),
+    "stargazers_count": (int,),
+    "forks_count": (int,),
+    "pushed_at": (str, type(None)),
+    "visibility": (str,),
+    "private": (bool,),
+}
+
 
 class GitHubRequestError(Exception):
     """A GitHub request did not produce a usable response."""
@@ -252,6 +265,23 @@ def is_public_repo(repo: object) -> bool:
     )
 
 
+def catalog_record(repo: dict[str, Any]) -> dict[str, Any]:
+    """Keep the fields used to filter, render, and validate a public repository."""
+    record = {
+        field: repo[field]
+        for field, allowed_types in CATALOG_FIELD_TYPES.items()
+        if field in repo and type(repo[field]) in allowed_types
+    }
+    license_info = repo.get("license")
+    if isinstance(license_info, dict):
+        spdx_id = license_info.get("spdx_id")
+        if "spdx_id" in license_info and isinstance(spdx_id, (str, type(None))):
+            record["license"] = {"spdx_id": spdx_id}
+    elif "license" in repo and license_info is None:
+        record["license"] = None
+    return record
+
+
 def fetch_github_repo_info(owner: str, name: str) -> dict[str, Any] | None:
     try:
         repo = github_get(f"/repos/{owner}/{name}")
@@ -260,13 +290,13 @@ def fetch_github_repo_info(owner: str, name: str) -> dict[str, Any] | None:
     except GitHubRequestError as exc:
         print(f"Skipping seed {owner}/{name} ({exc}).", file=sys.stderr)
         return None
-    return repo if is_public_repo(repo) else None
+    return catalog_record(repo) if is_public_repo(repo) else None
 
 
 def search_github(query: str, limit: int = QUERY_RESULT_LIMIT) -> list[dict[str, Any]]:
     params = {"q": f"{query} is:public", "sort": "stars", "order": "desc", "per_page": limit}
     results = github_get("/search/repositories", params=params)["items"]
-    return [repo for repo in results if is_public_repo(repo)]
+    return [catalog_record(repo) for repo in results if is_public_repo(repo)]
 
 
 def load_local_data() -> dict[str, Any]:
@@ -277,7 +307,9 @@ def load_local_data() -> dict[str, Any]:
             except Exception:
                 return {}
         if isinstance(data, dict):
-            return {name: repo for name, repo in data.items() if is_public_repo(repo)}
+            return {
+                name: catalog_record(repo) for name, repo in data.items() if is_public_repo(repo)
+            }
     return {}
 
 def save_local_data(data: dict[str, Any]) -> None:
