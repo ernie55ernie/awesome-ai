@@ -393,36 +393,59 @@ def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
     
     return "\n".join(md)
 
+def load_seed_candidates(local_data: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    seeds_by_category: dict[str, list[dict[str, Any]]] = {}
+    if not SEED_SOURCES_PATH.exists():
+        return seeds_by_category
+
+    fetched: dict[str, dict[str, Any] | None] = {}
+    for line in SEED_SOURCES_PATH.read_text(encoding="utf-8").splitlines():
+        source, separator, category = line.partition("|")
+        if source.lstrip().startswith("#"):
+            continue
+        match = GITHUB_REPO_RE.search(source)
+        if not match:
+            continue
+
+        owner, name = match.groups()
+        full_name = f"{owner}/{name}"
+        category = category.strip()
+        if separator and category not in CATEGORIES:
+            print(f"Skipping seed {full_name} with unknown category {category!r}.", file=sys.stderr)
+            continue
+        if not category and full_name in local_data:
+            continue
+
+        seed_key = full_name.casefold()
+        if seed_key not in fetched:
+            print(f"Fetching seed repo: {full_name}")
+            try:
+                fetched[seed_key] = fetch_github_repo_info(owner, name)
+            except GitHubRateLimitError as exc:
+                raise GitHubRateLimitError(f"{full_name} ({exc})") from exc
+            time.sleep(1)
+
+        repo = fetched[seed_key]
+        if repo:
+            local_data[full_name] = repo
+            if category:
+                seeds_by_category.setdefault(category, []).append(repo)
+
+    return seeds_by_category
+
+
 def main() -> int:
     print("Starting Awesome-AI update...")
     activity_cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
     local_data = load_local_data()
-    
-    # Process seed sources
-    if SEED_SOURCES_PATH.exists():
-        with open(SEED_SOURCES_PATH, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                match = GITHUB_REPO_RE.search(line)
-                if match:
-                    owner, name = match.groups()
-                    full_name = f"{owner}/{name}"
-                    if full_name not in local_data:
-                        print(f"Fetching seed repo: {full_name}")
-                        try:
-                            info = fetch_github_repo_info(owner, name)
-                        except GitHubRateLimitError as exc:
-                            print(
-                                f"GitHub rate limit blocked seed {full_name} ({exc}). "
-                                "Kept the existing README and cache.",
-                                file=sys.stderr,
-                            )
-                            return 1
-                        if info:
-                            local_data[full_name] = info
-                        time.sleep(1) # Rate limit padding
+    try:
+        seeds_by_category = load_seed_candidates(local_data)
+    except GitHubRateLimitError as exc:
+        print(
+            f"GitHub rate limit blocked seed {exc}. Kept the existing README and cache.",
+            file=sys.stderr,
+        )
+        return 1
 
     # Search categories
     categories_data = {k: [] for k in CATEGORIES.keys()}
@@ -431,7 +454,7 @@ def main() -> int:
     
     for cat, queries in CATEGORIES.items():
         print(f"Processing category: {cat}")
-        candidates: dict[str, dict[str, Any]] = {}
+        category_repos: list[dict[str, Any]] = []
         for query in queries:
             if search_started:
                 time.sleep(delay_between_searches)
@@ -445,10 +468,15 @@ def main() -> int:
                 )
                 return 1
             for repo in results:
-                full_name = repo["full_name"]
-                local_data[full_name] = repo
-                if is_valid_repo(repo, activity_cutoff=activity_cutoff):
-                    candidates.setdefault(full_name.casefold(), repo)
+                local_data[repo["full_name"]] = repo
+            category_repos.extend(results)
+
+        category_repos.extend(seeds_by_category.get(cat, []))
+        candidates: dict[str, dict[str, Any]] = {}
+        for repo in category_repos:
+            full_name = repo.get("full_name")
+            if full_name and is_valid_repo(repo, activity_cutoff=activity_cutoff):
+                candidates.setdefault(full_name.casefold(), repo)
 
         categories_data[cat] = sorted(
             candidates.values(),

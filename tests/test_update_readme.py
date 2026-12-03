@@ -301,6 +301,74 @@ class UpdateReadmeTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(self.data_path.read_bytes())["seed/repo"], seed)
 
+    def test_categorized_seeds_compete_with_search_results(self):
+        curated = repository("seed/curated") | {"stargazers_count": 900}
+        previous = curated | {
+            "pushed_at": (datetime.now(timezone.utc) - timedelta(days=366)).isoformat()
+        }
+        self.data_path.write_text(
+            json.dumps({"seed/curated": previous}), encoding="utf-8"
+        )
+        seeds = [
+            curated,
+            repository("seed/shared") | {"stargazers_count": 1_000},
+            repository("seed/unlicensed") | {"stargazers_count": 1_100, "license": None},
+            repository("seed/cache-only") | {"stargazers_count": 1_200},
+        ]
+        self.seed_sources_path.write_text(
+            "\n".join(
+                [f'{repo["html_url"]} | Test category' for repo in seeds[:-1]]
+                + [seeds[-1]["html_url"]]
+            ),
+            encoding="utf-8",
+        )
+        api = update_readme.GITHUB_API
+        seed_responses = {
+            f'{api}/repos/{repo["full_name"]}': github_response(200, repo)
+            for repo in seeds
+        }
+        search_responses = {
+            "first query is:public": search_response(
+                repository("Seed/shared") | {"stargazers_count": 850},
+                repository("search/lower-ranked") | {"stargazers_count": 750},
+            ),
+            "second query is:public": search_response(),
+            "other query is:public": search_response(repository("search/other")),
+        }
+
+        def respond(url, *, params, **kwargs):
+            if params is None:
+                return seed_responses[url]
+            return search_responses[params["q"]]
+
+        self.get.side_effect = respond
+        with patch.multiple(
+            update_readme,
+            CATEGORIES={
+                "Test category": ["first query", "second query"],
+                "Other category": ["other query"],
+            },
+            CATEGORY_LIMIT=2,
+        ):
+            self.assertEqual(update_readme.main(), 0)
+
+        readme = self.readme_path.read_text(encoding="utf-8")
+        assigned, other = readme.split("## Test category\n", 1)[1].split(
+            "## Other category\n", 1
+        )
+        ranked_names = [
+            [
+                line.removeprefix("- [").split("](", 1)[0]
+                for line in section.splitlines()
+                if line.startswith("- [")
+            ]
+            for section in (assigned, other)
+        ]
+        self.assertEqual(ranked_names, [["seed/curated", "Seed/shared"], ["search/other"]])
+        catalog = json.loads(self.data_path.read_bytes())
+        self.assertEqual(catalog["seed/curated"], curated)
+        self.assertIn("seed/cache-only", catalog)
+
     def test_unresolved_seed_rate_limit_stops_the_refresh(self):
         self.seed_sources_path.write_text(
             "https://github.com/seed/first\nhttps://github.com/seed/second\n",
