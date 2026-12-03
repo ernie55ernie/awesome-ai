@@ -108,6 +108,35 @@ class UpdateReadmeTests(unittest.TestCase):
             json.loads(self.data_path.read_bytes()), json.loads(self.existing_data)
         )
 
+    def test_category_ranks_all_unique_results_before_applying_limit(self):
+        first_query = [
+            repository(f"owner/tool-{index}") | {"stargazers_count": 1_000 + index}
+            for index in range(9, 1, -1)
+        ] + [
+            repository("owner/Zulu") | {"stargazers_count": 1_001},
+            repository("owner/alpha") | {"stargazers_count": 1_001},
+        ]
+        later_top_result = repository("owner/top") | {"stargazers_count": 50_000}
+        self.get.side_effect = [
+            search_response(*first_query),
+            search_response(later_top_result, first_query[0]),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        readme = self.readme_path.read_text(encoding="utf-8")
+        ranked_names = [
+            line.removeprefix("- [").split("](", 1)[0]
+            for line in readme.splitlines()
+            if line.startswith("- [") and "](https://github.com/" in line
+        ]
+        self.assertEqual(
+            ranked_names,
+            ["owner/top"]
+            + [f"owner/tool-{index}" for index in range(9, 1, -1)]
+            + ["owner/alpha"],
+        )
+
     def test_refresh_publishes_only_public_repositories(self):
         def repositories(source):
             missing_visibility = repository(f"{source}/missing-visibility")
