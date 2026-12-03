@@ -22,7 +22,9 @@ import os
 import sys
 import time
 import re
+from email.utils import parsedate_to_datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse
 
 import requests
@@ -51,6 +53,9 @@ def get_api_key(service: str) -> str | None:
     return CONFIG.get(service)
 
 GITHUB_API = "https://api.github.com"
+GITHUB_REQUEST_TIMEOUT = 10
+GITHUB_MAX_ATTEMPTS = 3
+GITHUB_MAX_RETRY_DELAY = 120
 
 GITHUB_REPO_RE = re.compile(
     r"https?://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)"
@@ -112,6 +117,15 @@ CATEGORY_LIMIT = 10
 QUERY_RESULT_LIMIT = 10
 MIN_STARS = 100
 
+
+class GitHubRequestError(Exception):
+    """A GitHub request did not produce a usable response."""
+
+
+class GitHubRateLimitError(GitHubRequestError):
+    """A GitHub rate limit could not be cleared within the retry budget."""
+
+
 def github_headers() -> dict[str, str]:
     headers = {
         "Accept": "application/vnd.github.v3+json",
@@ -122,26 +136,124 @@ def github_headers() -> dict[str, str]:
         headers["Authorization"] = f"token {token}"
     return headers
 
-def fetch_github_repo_info(owner: str, name: str) -> dict[str, Any] | None:
-    url = f"{GITHUB_API}/repos/{owner}/{name}"
-    resp = requests.get(url, headers=github_headers())
-    if resp.status_code == 200:
-        return resp.json()
-    elif resp.status_code in (403, 429):
-        print(f"GitHub API rate limit exceeded when fetching {owner}/{name}.")
+
+def search_interval(headers: dict[str, str]) -> float:
+    # Stay below GitHub's limits of 30 authenticated or 10 anonymous searches per minute.
+    return 2.1 if "Authorization" in headers else 6.1
+
+
+def retry_after_seconds(value: str) -> float | None:
+    if value.isdecimal():
+        return int(value)
+    try:
+        retry_at = parsedate_to_datetime(value)
+    except (ValueError, OverflowError):
         return None
-    return None
+    if retry_at.tzinfo is None:
+        retry_at = retry_at.replace(tzinfo=dt.timezone.utc)
+    return max(0, retry_at.timestamp() - time.time())
+
+
+def github_rate_limit_delay(response: requests.Response, attempt: int) -> float | None:
+    status = response.status_code
+    exhausted = response.headers.get("X-RateLimit-Remaining") == "0"
+    retry_after = response.headers.get("Retry-After", "")
+    forbidden_due_to_limit = status == 403 and (
+        exhausted or retry_after or "rate limit" in response.text.lower()
+    )
+    if status != 429 and not forbidden_due_to_limit:
+        return None
+
+    delay = retry_after_seconds(retry_after)
+    reset = response.headers.get("X-RateLimit-Reset", "")
+    if exhausted and reset.isdecimal():
+        delay = max(delay or 0, int(reset) - time.time())
+    if delay is None:
+        return 60 * 2 ** (attempt - 1)
+    return delay
+
+
+def parse_github_response(response: requests.Response, *, search: bool) -> dict[str, Any]:
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise GitHubRequestError("invalid JSON response") from exc
+    if not isinstance(payload, dict):
+        raise GitHubRequestError("expected a JSON object")
+    if search:
+        if payload.get("incomplete_results") is not False:
+            raise GitHubRequestError("search did not return complete results")
+        items = payload.get("items")
+        if not isinstance(items, list) or not all(
+            isinstance(item, dict) and isinstance(item.get("full_name"), str) and item["full_name"]
+            for item in items
+        ):
+            raise GitHubRequestError("invalid repository search items")
+    return payload
+
+
+def github_get(
+    path: str, *, params: dict[str, str | int] | None = None
+) -> dict[str, Any]:
+    headers = github_headers()
+    search = path == "/search/repositories"
+    minimum_delay = search_interval(headers) if search else 1
+
+    for attempt in range(1, GITHUB_MAX_ATTEMPTS + 1):
+        backoff = minimum_delay * 2 ** (attempt - 1)
+        delay: float | None = backoff
+        error_type: type[GitHubRequestError] = GitHubRequestError
+        try:
+            response = requests.get(
+                f"{GITHUB_API}{path}",
+                headers=headers,
+                params=params,
+                timeout=GITHUB_REQUEST_TIMEOUT,
+            )
+            if response.status_code == 200:
+                return parse_github_response(response, search=search)
+            reason = f"HTTP {response.status_code}"
+            rate_limit_delay = github_rate_limit_delay(response, attempt)
+            if rate_limit_delay is not None:
+                error_type = GitHubRateLimitError
+                delay = max(backoff, rate_limit_delay)
+            elif 500 <= response.status_code < 600:
+                retry_after = retry_after_seconds(response.headers.get("Retry-After", ""))
+                delay = max(backoff, retry_after or 0)
+            else:
+                delay = None
+        except (
+            requests.Timeout,
+            requests.ConnectionError,
+            requests.exceptions.ChunkedEncodingError,
+        ) as exc:
+            reason = type(exc).__name__
+        except GitHubRequestError as exc:
+            reason = str(exc)
+
+        if delay is None or attempt == GITHUB_MAX_ATTEMPTS:
+            break
+        if delay > GITHUB_MAX_RETRY_DELAY:
+            raise error_type(f"{reason} requires a {delay:.0f}s wait, exceeding the retry limit")
+        print(f"GitHub request to {path} failed ({reason}). Retrying in {delay:.1f}s.", file=sys.stderr)
+        time.sleep(delay)
+
+    raise error_type(f"{reason} after {attempt} attempt(s)")
+
+
+def fetch_github_repo_info(owner: str, name: str) -> dict[str, Any] | None:
+    try:
+        return github_get(f"/repos/{owner}/{name}")
+    except GitHubRateLimitError:
+        raise
+    except GitHubRequestError as exc:
+        print(f"Skipping seed {owner}/{name} ({exc}).", file=sys.stderr)
+        return None
+
 
 def search_github(query: str, limit: int = QUERY_RESULT_LIMIT) -> list[dict[str, Any]]:
-    url = f"{GITHUB_API}/search/repositories"
     params = {"q": query, "sort": "stars", "order": "desc", "per_page": limit}
-    resp = requests.get(url, headers=github_headers(), params=params)
-    if resp.status_code == 200:
-        return resp.json().get("items", [])
-    elif resp.status_code in (403, 429):
-        print(f"GitHub API rate limit exceeded on search: {query}")
-        return []
-    return []
+    return github_get("/search/repositories", params=params)["items"]
 
 def load_local_data() -> dict[str, Any]:
     if DATA_PATH.exists():
@@ -216,7 +328,7 @@ def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
     
     return "\n".join(md)
 
-def main():
+def main() -> int:
     print("Starting Awesome-AI update...")
     local_data = load_local_data()
     
@@ -233,36 +345,56 @@ def main():
                     full_name = f"{owner}/{name}"
                     if full_name not in local_data:
                         print(f"Fetching seed repo: {full_name}")
-                        info = fetch_github_repo_info(owner, name)
+                        try:
+                            info = fetch_github_repo_info(owner, name)
+                        except GitHubRateLimitError as exc:
+                            print(
+                                f"GitHub rate limit blocked seed {full_name} ({exc}). "
+                                "Kept the existing README and cache.",
+                                file=sys.stderr,
+                            )
+                            return 1
                         if info:
                             local_data[full_name] = info
                         time.sleep(1) # Rate limit padding
 
     # Search categories
     categories_data = {k: [] for k in CATEGORIES.keys()}
+    delay_between_searches = search_interval(github_headers())
+    search_started = False
     
     for cat, queries in CATEGORIES.items():
         print(f"Processing category: {cat}")
         cat_repos = []
         for query in queries:
-            results = search_github(query)
+            if search_started:
+                time.sleep(delay_between_searches)
+            search_started = True
+            try:
+                results = search_github(query)
+            except GitHubRequestError as exc:
+                print(
+                    f"GitHub search failed for {query!r} ({exc}). Kept the existing README and cache.",
+                    file=sys.stderr,
+                )
+                return 1
             for r in results:
                 full_name = r["full_name"]
                 local_data[full_name] = r
                 if is_valid_repo(r) and full_name not in [x["full_name"] for x in cat_repos]:
                     cat_repos.append(r)
-            time.sleep(2) # Rate limit padding
         
         # Deduplicate and sort
         categories_data[cat] = cat_repos[:CATEGORY_LIMIT]
     
-    save_local_data(local_data)
-    
     md_content = generate_markdown(categories_data)
+    save_local_data(local_data)
     with open(README_PATH, "w", encoding="utf-8") as f:
         f.write(md_content)
         
     print("Updated README.md successfully.")
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

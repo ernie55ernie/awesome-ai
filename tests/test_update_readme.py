@@ -1,0 +1,234 @@
+import json
+import tempfile
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import requests
+
+from scripts import update_readme
+
+
+def github_response(status, payload, headers=None):
+    response = requests.Response()
+    response.status_code = status
+    response.encoding = "utf-8"
+    response._content = json.dumps(payload).encode("utf-8")
+    response.headers.update(headers or {})
+    return response
+
+
+def search_response(*items, incomplete=False):
+    return github_response(
+        200, {"incomplete_results": incomplete, "items": list(items)}
+    )
+
+
+def repository(name):
+    return {
+        "full_name": name,
+        "name": name.split("/")[-1],
+        "html_url": f"https://github.com/{name}",
+        "stargazers_count": 500,
+    }
+
+
+class UpdateReadmeTests(unittest.TestCase):
+    def setUp(self):
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+        root = Path(temporary_directory.name)
+        self.readme_path = root / "README.md"
+        self.data_path = root / "data" / "github_repos.json"
+        self.seed_sources_path = root / "data" / "seed_sources.txt"
+        self.data_path.parent.mkdir()
+        self.existing_readme = b"# Last good catalog\n\nKeep this on failures.\n"
+        self.existing_data = b'{ "previous/repo": { "stargazers_count": 700 } }\n'
+        self.readme_path.write_bytes(self.existing_readme)
+        self.data_path.write_bytes(self.existing_data)
+        patches = ExitStack()
+        self.addCleanup(patches.close)
+        patches.enter_context(
+            patch.multiple(
+                update_readme,
+                README_PATH=self.readme_path,
+                DATA_DIR=self.data_path.parent,
+                DATA_PATH=self.data_path,
+                SEED_SOURCES_PATH=self.seed_sources_path,
+                CATEGORIES={"Test category": ["first query", "second query"]},
+            )
+        )
+        patches.enter_context(patch.object(update_readme, "get_api_key", return_value=None))
+        self.get = patches.enter_context(patch.object(update_readme.requests, "get"))
+        self.sleep = patches.enter_context(patch.object(update_readme.time, "sleep"))
+
+    def assert_catalog_unchanged(self):
+        self.assertEqual(self.readme_path.read_bytes(), self.existing_readme)
+        self.assertEqual(self.data_path.read_bytes(), self.existing_data)
+
+    def test_exhausted_search_preserves_catalog_after_a_success(self):
+        failure = github_response(503, {"message": "Service unavailable"})
+        self.get.side_effect = [search_response(repository("new/repo"))] + [failure] * 3
+
+        status = update_readme.main()
+
+        self.assert_catalog_unchanged()
+        self.assertEqual(status, 1)
+        queries = [call.kwargs["params"]["q"] for call in self.get.call_args_list]
+        self.assertEqual(queries, ["first query"] + ["second query"] * 3)
+
+    def test_incomplete_search_retries_without_publishing_partial_results(self):
+        partial = search_response(repository("partial/repo"), incomplete=True)
+        self.get.return_value = partial
+
+        status = update_readme.main()
+
+        self.assert_catalog_unchanged()
+        self.assertEqual(status, 1)
+        self.assertEqual(self.get.call_count, 3)
+
+    def test_complete_empty_search_updates_catalog(self):
+        self.get.side_effect = [search_response(), search_response()]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        self.assertEqual(self.get.call_count, 2)
+        self.assertIn(
+            "## Test category\n\n_No repositories found in this update._",
+            self.readme_path.read_text(encoding="utf-8"),
+        )
+        self.assertEqual(
+            json.loads(self.data_path.read_bytes()), json.loads(self.existing_data)
+        )
+
+    def test_seed_lookup_retries_timeouts_and_uses_request_timeout(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/seed/repo\n", encoding="utf-8"
+        )
+        seed = repository("seed/repo")
+        self.get.side_effect = [
+            requests.exceptions.Timeout(),
+            github_response(200, seed),
+            search_response(),
+            search_response(),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        calls = self.get.call_args_list
+        seed_url = f"{update_readme.GITHUB_API}/repos/seed/repo"
+        self.assertEqual([call.args[0] for call in calls[:2]], [seed_url, seed_url])
+        self.assertEqual(
+            [call.kwargs["timeout"] for call in calls],
+            [update_readme.GITHUB_REQUEST_TIMEOUT] * len(calls),
+        )
+        self.assertEqual(json.loads(self.data_path.read_bytes())["seed/repo"], seed)
+
+    def test_unresolved_seed_rate_limit_stops_the_refresh(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/seed/first\nhttps://github.com/seed/second\n",
+            encoding="utf-8",
+        )
+        seed_url = f"{update_readme.GITHUB_API}/repos/seed/first"
+        for retry_after, attempts, waits in [("180", 1, []), ("7", 3, [7, 7])]:
+            with self.subTest(retry_after=retry_after):
+                self.get.reset_mock()
+                self.sleep.reset_mock()
+                self.get.return_value = github_response(
+                    429,
+                    {"message": "You have exceeded a secondary rate limit"},
+                    {"Retry-After": retry_after},
+                )
+
+                self.assertEqual(update_readme.main(), 1)
+
+                self.assert_catalog_unchanged()
+                self.assertEqual(
+                    [call.args[0] for call in self.get.call_args_list],
+                    [seed_url] * attempts,
+                )
+                self.assertEqual([call.args[0] for call in self.sleep.call_args_list], waits)
+
+    def test_missing_optional_seed_still_allows_catalog_update(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/seed/missing\n", encoding="utf-8"
+        )
+        self.get.side_effect = [
+            github_response(404, {"message": "Not Found"}),
+            search_response(),
+            search_response(),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        self.assertEqual(self.get.call_count, 3)
+        self.assertIn(
+            "_No repositories found in this update._",
+            self.readme_path.read_text(encoding="utf-8"),
+        )
+        self.assertEqual(
+            json.loads(self.data_path.read_bytes()), json.loads(self.existing_data)
+        )
+
+    def test_rate_limited_search_honors_retry_after(self):
+        repo = repository("new/repo")
+        self.get.side_effect = [
+            github_response(
+                429, {"message": "Rate limit exceeded"}, {"Retry-After": "7"}
+            ),
+            search_response(repo),
+        ]
+
+        self.assertEqual(update_readme.search_github("query"), [repo])
+
+        self.assertEqual(self.get.call_count, 2)
+        self.assertTrue(any(call.args[0] >= 7 for call in self.sleep.call_args_list))
+
+    def test_primary_rate_limit_waits_for_reset(self):
+        self.get.side_effect = [
+            github_response(
+                403,
+                {"message": "API rate limit exceeded"},
+                {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1045"},
+            ),
+            search_response(),
+        ]
+
+        with patch.object(update_readme.time, "time", return_value=1000):
+            self.assertEqual(update_readme.search_github("query"), [])
+
+        self.assertEqual(self.get.call_count, 2)
+        self.sleep.assert_called_once_with(45)
+
+    def test_forbidden_search_without_rate_limit_is_not_retried(self):
+        self.get.return_value = github_response(403, {"message": "Forbidden"})
+
+        with self.assertRaisesRegex(update_readme.GitHubRequestError, "HTTP 403"):
+            update_readme.search_github("query")
+
+        self.get.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_anonymous_pacing_applies_between_retries_and_queries(self):
+        calls = Mock()
+        calls.attach_mock(self.get, "request")
+        calls.attach_mock(self.sleep, "wait")
+        self.get.side_effect = [
+            github_response(503, {"message": "Service unavailable"}),
+            search_response(),
+            search_response(),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        self.assertEqual(
+            [call[0] for call in calls.mock_calls],
+            ["request", "wait", "request", "wait", "request"],
+        )
+        for wait in self.sleep.call_args_list:
+            self.assertGreater(wait.args[0], 6)
+
+
+if __name__ == "__main__":
+    unittest.main()
