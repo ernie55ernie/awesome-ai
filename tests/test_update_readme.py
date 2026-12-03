@@ -406,5 +406,38 @@ class UpdateReadmeTests(unittest.TestCase):
             self.assertGreater(wait.args[0], 6)
 
 
+class GenerateMarkdownTests(unittest.TestCase):
+    def test_contents_uses_github_heading_fragments(self):
+        expected_fragments = {
+            "Large Language Models (LLMs)": "large-language-models-llms",
+            "Computer Vision": "computer-vision",
+            "Audio & Speech Processing": "audio--speech-processing",
+            "Generative Art & Video": "generative-art--video",
+            "AI Agents & Frameworks": "ai-agents--frameworks",
+            "MLOps & Data Engineering": "mlops--data-engineering",
+            "Datasets & Training Data": "datasets--training-data",
+            "Reinforcement Learning": "reinforcement-learning",
+            "Machine Learning Frameworks": "machine-learning-frameworks",
+            "Ethics, Safety & Alignment": "ethics-safety--alignment",
+            "Edge AI & Quantization": "edge-ai--quantization",
+        }
+        categories = {category: [] for category in update_readme.CATEGORIES}
+        lines = update_readme.generate_markdown(categories).splitlines()
+        contents_start = lines.index("## Contents") + 2
+        contents_end = lines.index("", contents_start)
+
+        self.assertEqual(
+            lines[contents_start:contents_end],
+            [
+                f"- [{category}](#{fragment})"
+                for category, fragment in expected_fragments.items()
+            ],
+        )
+        self.assertEqual(
+            [line for line in lines[contents_end:] if line.startswith("## ")],
+            [f"## {category}" for category in expected_fragments],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
