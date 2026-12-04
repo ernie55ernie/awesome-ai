@@ -31,9 +31,11 @@ For each candidate repo, evaluate:
 1. Relevance to advanced AI research or engineering
 2. Code quality
 3. Documentation quality
-4. Community signal and activity. Automatic entries must meet the category search's star threshold and have at least 100 stars. Their GitHub `pushed_at` timestamp must include a timezone and be at or after the cutoff of 365 days before the refresh starts in UTC.
+4. Community signal and activity. Automatic entries must be unarchived and have at least 100 stars. Search queries may set a higher threshold. A candidate's GitHub `pushed_at` timestamp must include a timezone and be at or after the cutoff of 365 days before the refresh starts in UTC.
 5. Reproducibility: examples, notebooks, datasets, papers
 6. License clarity. Automatic entries require a GitHub-detected `license.spdx_id`. Treat missing or blank values and placeholders such as `N/A`, `NOASSERTION`, `NONE`, `OTHER`, and `UNKNOWN` as unverified.
+
+Use `URL | Category` in `data/seed_sources.txt` to submit a seed to an existing category. Categorized seeds are refreshed on each run and share the eligibility rules, ranking, and ten-entry cap with search results.
 
 ## Reviewed exceptions
 
