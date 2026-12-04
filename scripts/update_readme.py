@@ -133,6 +133,7 @@ CATALOG_FIELD_TYPES = {
     "pushed_at": (str, type(None)),
     "visibility": (str,),
     "private": (bool,),
+    "archived": (bool,),
 }
 
 
@@ -320,7 +321,7 @@ def save_local_data(data: dict[str, Any]) -> None:
         json.dump(data, f, indent=2)
 
 def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) -> bool:
-    if not repo_info:
+    if not repo_info or repo_info.get("archived") is not False:
         return False
     if repo_info.get("stargazers_count", 0) < MIN_STARS:
         return False
