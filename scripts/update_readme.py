@@ -678,16 +678,24 @@ def load_seed_candidates(
     reviewed_categories = {
         key: rule["category"] for key, rule in rules.items() if "category" in rule
     }
+    sources = read_seed_sources()
+    url_only = {name.casefold() for name, category in sources if not category}
+    cached_names: set[str] = set()
+    reviewed_aliases: dict[str, str] = {}
     # Rebuild reviewed records from direct lookups, even if a project has gone private.
     for name, repo in list(local_data.items()):
+        key = name.casefold()
         canonical = repo.get("full_name", "").casefold()
-        if name.casefold() in reviewed_categories or canonical in reviewed_categories:
+        if key in reviewed_categories or canonical in reviewed_categories:
             del local_data[name]
+            if key in url_only and key not in reviewed_categories:
+                reviewed_aliases[name] = canonical
+                cached_names.add(key)
+        else:
+            cached_names.update((key, canonical))
 
-    sources = read_seed_sources()
     sources.extend(reviewed_categories.items())
     seeds_by_category: dict[str, list[dict[str, Any]]] = {}
-    cached_names = {name.casefold() for name in local_data}
     fetched: dict[str, dict[str, Any] | None] = {}
     for full_name, category in sources:
         seed_key = full_name.casefold()
@@ -710,11 +718,20 @@ def load_seed_candidates(
             # An old seed may redirect to a reviewed project with its own direct lookup.
             canonical = repo["full_name"].casefold()
             if canonical != seed_key and canonical in reviewed_categories:
+                if not category:
+                    reviewed_aliases[full_name] = canonical
                 continue
-            local_data[repo["full_name"]] = repo
-            cached_names.add(canonical)
+            # Keep the original URL-only key across renames, but use GitHub's casing otherwise.
+            cache_key = full_name if not category and canonical != seed_key else repo["full_name"]
+            local_data[cache_key] = repo
+            cached_names.update((seed_key, canonical))
             if category:
                 seeds_by_category.setdefault(category, []).append(repo)
+
+    # Redirects must use the reviewed project's fresh public record, too.
+    for alias, canonical in reviewed_aliases.items():
+        if (repo := fetched[canonical]) is not None:
+            local_data[alias] = repo
 
     return seeds_by_category
 

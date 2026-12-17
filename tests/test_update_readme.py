@@ -529,6 +529,51 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertEqual(cache["Org/Repo"], seed)
         self.assertNotIn("org/repo", cache)
 
+    def test_redirected_url_only_seed_reuses_both_names_across_refreshes(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo\nhttps://github.com/new/project\n",
+            encoding="utf-8",
+        )
+        seed = repository("New/Project")
+        self.get.return_value = github_response(200, seed)
+
+        with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
+            self.assertEqual(update_readme.main(), 0)
+            self.assertEqual(update_readme.main(), 0)
+
+        self.get.assert_called_once()
+        self.assertEqual(self.get.call_args.args[0], f"{update_readme.GITHUB_API}/repos/old/repo")
+        self.sleep.assert_called_once_with(1)
+        cache = json.loads(self.data_path.read_bytes())
+        self.assertEqual(cache["old/repo"], seed)
+
+    def test_redirected_url_only_seed_tracks_reviewed_visibility_and_metadata(self):
+        self.seed_sources_path.write_text("https://github.com/old/repo\n", encoding="utf-8")
+        self.curated_path.write_text(json.dumps({
+            "New/Project": {"category": "Test category", "description": "Reviewed project."}
+        }), encoding="utf-8")
+        stale = repository("New/Project")
+        first = stale | {"stargazers_count": 600}
+        second = stale | {"stargazers_count": 700}
+        private = repository("New/Project", visibility="private", private=True)
+        self.get.side_effect = [github_response(200, repo) for repo in (stale, first, second, private)]
+
+        with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
+            for expected in (first, second):
+                self.assertEqual(update_readme.main(), 0)
+                cache = json.loads(self.data_path.read_bytes())
+                self.assertEqual(cache["old/repo"], expected)
+                self.assertEqual(cache["New/Project"], expected)
+
+            self.assertEqual(update_readme.main(), 0)
+            self.assertEqual(json.loads(self.data_path.read_bytes()), json.loads(self.existing_data))
+
+        api = update_readme.GITHUB_API
+        self.assertEqual(
+            [call.args[0] for call in self.get.call_args_list],
+            [f"{api}/repos/old/repo"] + [f"{api}/repos/new/project"] * 3,
+        )
+
     def test_categorized_seeds_compete_with_search_results(self):
         curated = repository("seed/curated") | {"stargazers_count": 900}
         previous = curated | {
