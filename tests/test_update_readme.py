@@ -48,6 +48,8 @@ class UpdateReadmeTests(unittest.TestCase):
         self.readme_path = root / "README.md"
         self.data_path = root / "data" / "github_repos.json"
         self.seed_sources_path = root / "data" / "seed_sources.txt"
+        self.curated_path = root / "data" / "curated.json"
+        self.history_path = root / "data" / "weekly_history.json"
         self.data_path.parent.mkdir()
         self.existing_readme = b"# Last good catalog\n\nKeep this on failures.\n"
         self.existing_data = json.dumps(
@@ -74,6 +76,140 @@ class UpdateReadmeTests(unittest.TestCase):
     def assert_catalog_unchanged(self):
         self.assertEqual(self.readme_path.read_bytes(), self.existing_readme)
         self.assertEqual(self.data_path.read_bytes(), self.existing_data)
+        self.assertFalse(self.history_path.exists())
+
+    def test_editorial_decisions_survive_refreshes_and_keep_github_metadata_separate(self):
+        license_url = "https://github.com/Owner/Pick/blob/main/LICENSE"
+        editorial = {
+            "Owner/Pick": {
+                "category": "Test category",
+                "description": "Run models locally.",
+                "license_url": license_url,
+            },
+            "other/blocked": {"exclude_from": ["Test category"]},
+        }
+        self.curated_path.write_text(json.dumps(editorial), encoding="utf-8")
+        self.seed_sources_path.write_text(
+            "https://github.com/owner/pick | Test category\n", encoding="utf-8"
+        )
+        blocked = repository("Other/Blocked") | {"stargazers_count": 5000}
+        popular = repository("other/popular") | {"stargazers_count": 4000}
+        for stars in (150, 180):
+            pick = repository("Owner/Pick") | {
+                "stargazers_count": stars,
+                "license": {"spdx_id": "NOASSERTION"},
+                "description": f"Upstream description {stars}",
+            }
+            self.get.side_effect = [
+                github_response(200, pick),
+                search_response(popular, blocked),
+                search_response(pick, blocked),
+            ]
+            with patch.multiple(
+                update_readme,
+                CATEGORIES={"Test category": ["query"], "Other category": ["other"]},
+                CATEGORY_LIMIT=2,
+            ):
+                self.assertEqual(update_readme.main(), 0)
+            readme = self.readme_path.read_text(encoding="utf-8")
+            first, second = readme.split("## Other category\n")
+            self.assertIn("Run models locally.", first)
+            self.assertIn(f"⭐ {stars}", first)
+            self.assertIn(f"[terms]({license_url})", first)
+            self.assertLess(first.index("Owner/Pick"), first.index("other/popular"))
+            self.assertNotIn("Other/Blocked", first)
+            self.assertIn("Other/Blocked", second)
+            self.assertNotIn("Owner/Pick", second)
+            self.assertEqual(json.loads(self.curated_path.read_bytes()), editorial)
+            self.assertEqual(json.loads(self.data_path.read_bytes())["Owner/Pick"], pick)
+            snapshots = json.loads(self.history_path.read_bytes())
+            self.assertEqual(len(snapshots), 1)
+            self.assertEqual(next(iter(snapshots.values()))["Owner/Pick"], stars)
+
+    def test_invalid_inputs_and_failed_reviewed_fetch_preserve_previous_outputs(self):
+        rule = {"category": "Test category", "description": "A reviewed project."}
+        self.get.return_value = github_response(503, {})
+        for editorial, history in [
+            ({"owner/tool": {"exclude_from": ["Typo"]}}, "{}"),
+            ({"owner/tool": rule | {"license_url": "https://example.org"}}, "{}"),
+            ({"owner/tool": rule}, '{"2025-02-31": {}}'),
+            ({"owner/tool": rule}, '{"2025-01-01": {"other/tool": 123}}'),
+        ]:
+            with self.subTest(editorial=editorial, history=history):
+                self.curated_path.write_text(json.dumps(editorial), encoding="utf-8")
+                self.history_path.write_text(history, encoding="utf-8")
+                self.assertEqual(update_readme.main(), 1)
+                self.assertEqual(self.readme_path.read_bytes(), self.existing_readme)
+                self.assertEqual(self.data_path.read_bytes(), self.existing_data)
+                self.assertEqual(self.history_path.read_text(encoding="utf-8"), history)
+
+    def test_renamed_and_incomplete_reviewed_repositories_stop_the_refresh(self):
+        self.curated_path.write_text(json.dumps({
+            "owner/pick": {"category": "Test category", "description": "Reviewed pick."}
+        }), encoding="utf-8")
+        partial = repository("owner/pick")
+        del partial["full_name"]
+        for response in (partial, repository("owner/renamed")):
+            with self.subTest(response=response):
+                self.get.reset_mock()
+                self.get.return_value = github_response(200, response)
+                self.assertEqual(update_readme.main(), 1)
+                self.assert_catalog_unchanged()
+                for call in self.get.call_args_list:
+                    self.assertEqual(call.args[0], f"{update_readme.GITHUB_API}/repos/owner/pick")
+
+    def test_refresh_compares_only_published_projects_and_preserves_baseline(self):
+        now = datetime(2026, 6, 15, tzinfo=timezone.utc)
+        history = {"2026-06-08": {"owner/growing": 200, "owner/removed": 500}}
+        self.history_path.write_text(json.dumps(history), encoding="utf-8")
+        results = [
+            repository("owner/growing") | {"stargazers_count": 300},
+            repository("owner/added") | {"stargazers_count": 250},
+            repository("owner/unranked") | {"stargazers_count": 220},
+            repository("owner/archived") | {"archived": True},
+        ]
+        for repo in results:
+            repo["pushed_at"] = now.isoformat()
+        self.get.side_effect = [search_response(*results), search_response()]
+        with (
+            patch.object(update_readme, "CATEGORY_LIMIT", 2),
+            patch.object(update_readme.dt, "datetime", wraps=datetime) as clock,
+        ):
+            clock.now.return_value = now
+            self.assertEqual(update_readme.main(), 0)
+        readme = self.readme_path.read_text(encoding="utf-8")
+        weekly = readme.split("## Contents")[0]
+        self.assertIn("## Weekly discovery", weekly)
+        self.assertIn("owner/growing", weekly)
+        self.assertIn("+100", weekly)
+        self.assertIn("owner/added", weekly)
+        self.assertNotIn("owner/removed", readme)
+        history["2026-06-15"] = {"owner/growing": 300, "owner/added": 250}
+        self.assertEqual(json.loads(self.history_path.read_bytes()), history)
+
+    def test_reviewed_license_evidence_never_bypasses_visibility_or_activity(self):
+        repos = [
+            repository("owner/private", visibility="private", private=True),
+            repository("owner/archived") | {"archived": True},
+            repository("owner/stale") | {"pushed_at": "2001-01-01T00:00:00Z"},
+            repository("owner/unpopular") | {"stargazers_count": 10},
+        ]
+        editorial = {
+            repo["full_name"]: {
+                "category": "Test category",
+                "description": "Reviewed description.",
+                "license_url": repo["html_url"] + "/blob/main/LICENSE",
+            }
+            for repo in repos
+        }
+        self.curated_path.write_text(json.dumps(editorial), encoding="utf-8")
+        self.get.side_effect = [github_response(200, repo) for repo in repos] + [
+            search_response(*repos), search_response(),
+        ]
+        self.assertEqual(update_readme.main(), 0)
+        self.assertNotIn("Reviewed description.", self.readme_path.read_text(encoding="utf-8"))
+        self.assertNotIn("owner/private", json.loads(self.data_path.read_bytes()))
+        self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
 
     def test_exhausted_search_preserves_catalog_after_a_success(self):
         failure = github_response(503, {"message": "Service unavailable"})
@@ -500,6 +636,72 @@ class UpdateReadmeTests(unittest.TestCase):
         )
         for wait in self.sleep.call_args_list:
             self.assertGreater(wait.args[0], 6)
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_category_relevance_filters_false_matches_before_ranking(self):
+        for category, wrong, right in [
+            ("Ethics, Safety & Alignment", "AI video subtitle alignment", "AI safety evaluations"),
+            ("Datasets & Training Data", "Annotate training examples", "Speech corpus for ASR"),
+        ]:
+            with self.subTest(category=category), patch.object(update_readme, "CATEGORY_LIMIT", 1):
+                candidates = [
+                    repository("owner/popular") | {"description": wrong, "stargazers_count": 5000},
+                    repository("owner/relevant") | {"description": right},
+                ]
+                selected = update_readme.rank_category(
+                    category, candidates, {}, datetime.now(timezone.utc) - timedelta(days=365)
+                )
+                self.assertEqual(selected, [candidates[1]])
+
+    def test_weekly_gains_compare_shared_projects_once_and_separate_additions(self):
+        today = datetime(2026, 1, 2).date()
+        history = {
+            "2025-12-25": {"owner/alpha": 1},
+            "2025-12-26": {
+                "owner/alpha": 100, "owner/beta": 300, "owner/falling": 600,
+                "owner/same": 500, "owner/missing": 999,
+            },
+        }
+        alpha = repository("Owner/Alpha") | {"stargazers_count": 1200}
+        beta = repository("owner/beta") | {"stargazers_count": 1400}
+        now = {
+            "First": [beta, alpha, repository("owner/same"), repository("owner/falling")],
+            "Second": [
+                repository("owner/alpha") | {"stargazers_count": 1200},
+                repository("owner/new") | {"description": "Read A | B\nfrom a file."},
+            ],
+        }
+        lines = update_readme.weekly_discovery(now, history, today)
+        gains, additions = "\n".join(lines).split("### New to the list")
+        self.assertIn("7-day gain", gains)
+        self.assertEqual(gains.count("+1,100"), 2)
+        self.assertLess(gains.index("Owner/Alpha"), gains.index("owner/beta"))
+        self.assertNotIn("owner/new", gains)
+        self.assertIn("owner/new", additions)
+        self.assertIn(r"Read A \| B from a file.", additions)
+        for name in ("owner/missing", "owner/same", "owner/falling", "owner/alpha"):
+            self.assertNotIn(name, gains + additions)
+        self.assertEqual(len(history["2026-01-02"]), 5)
+
+    def test_missing_snapshot_reports_actual_interval_and_ages_out(self):
+        today = datetime(2026, 1, 12).date()
+        current = {"First": [repository("owner/tool")]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "weekly_history.json"
+            path.write_text(json.dumps({
+                "2026-01-02": {"owner/tool": 10},
+                "2026-01-04": {"owner/tool": 100},
+                "2026-01-06": {"owner/tool": 150},
+            }), encoding="utf-8")
+            history = update_readme.load_history(path, today)
+        self.assertNotIn("2026-01-02", history)
+        weekly = "\n".join(update_readme.weekly_discovery(current, history, today))
+        self.assertIn("8-day gain", weekly)
+        self.assertIn("+400", weekly)
+        del history["2026-01-04"]
+        self.assertEqual(update_readme.weekly_discovery(current, history, today), [])
+        self.assertEqual(history["2026-01-12"], {"owner/tool": 500})
 
 
 class GenerateMarkdownTests(unittest.TestCase):

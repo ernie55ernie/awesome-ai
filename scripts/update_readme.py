@@ -11,24 +11,23 @@ copy api_keys.template.json to api_keys.json at the repository root and
 replace the GITHUB_TOKEN placeholder in the copy. A nonempty environment
 value takes precedence. Git ignores the local api_keys.json file.
 
-The script searches GitHub repositories, filters candidates, groups them
-into AI-related categories, and rewrites README.md.
+The script combines GitHub searches with reviewed entries, ranks the
+catalog, and updates README.md and the weekly discovery history.
 """
 
 from __future__ import annotations
 
-import argparse
 import datetime as dt
-import html
 import json
 import os
-import sys
-import time
 import re
+import sys
+import tempfile
+import textwrap
+import time
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import requests
 
@@ -90,18 +89,18 @@ CATEGORIES: dict[str, list[str]] = {
         'model deployment stars:>500 fork:false archived:false',
     ],
     "Datasets & Training Data": [
-        'machine learning dataset stars:>500 fork:false archived:false',
+        'topic:dataset topic:large-language-models stars:>100 fork:false archived:false',
     ],
     "Reinforcement Learning": [
         'reinforcement learning stars:>500 fork:false archived:false',
     ],
     "Machine Learning Frameworks": [
-        'machine learning framework stars:>1000 fork:false archived:false',
-        'deep learning library stars:>1000 fork:false archived:false',
+        '"machine learning framework" in:description stars:>1000 fork:false archived:false',
+        '"deep learning framework" in:description stars:>1000 fork:false archived:false',
     ],
     "Ethics, Safety & Alignment": [
-        'ai alignment stars:>100 fork:false archived:false',
-        'ai safety stars:>100 fork:false archived:false',
+        'topic:ai-alignment stars:>100 fork:false archived:false',
+        'topic:ai-safety stars:>100 fork:false archived:false',
     ],
     "Edge AI & Quantization": [
         'model quantization stars:>100 fork:false archived:false',
@@ -118,9 +117,23 @@ NEGATIVE_KEYWORDS = {
 
 CATEGORY_LIMIT = 10
 QUERY_RESULT_LIMIT = 10
+WEEKLY_LIMIT = 5
+WEEKLY_DAYS = 7
+MAX_BASELINE_AGE = 9
 MIN_STARS = 100
 ACTIVITY_WINDOW_DAYS = 365
 UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
+REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+
+# Topic matches alone can refer to unrelated uses of "alignment" or "data".
+CATEGORY_SIGNALS = {
+    "Ethics, Safety & Alignment": re.compile(
+        r"\b(?:ai safety|ai alignment|align(?:ing)? (?:language )?models|"
+        r"red[- ]team(?:ing)?|guardrails?|auditing|governance|safety[- ]net|"
+        r"prompt injection|jailbreaks?|fairness|interpretability|trustworthiness)\b", re.I
+    ),
+    "Datasets & Training Data": re.compile(r"\b(?:datasets?|corpus|corpora|training data)\b", re.I),
+}
 
 CATALOG_FIELD_TYPES = {
     "full_name": (str,),
@@ -203,11 +216,13 @@ def parse_github_response(response: requests.Response, *, search: bool) -> dict[
         if payload.get("incomplete_results") is not False:
             raise GitHubRequestError("search did not return complete results")
         items = payload.get("items")
-        if not isinstance(items, list) or not all(
-            isinstance(item, dict) and isinstance(item.get("full_name"), str) and item["full_name"]
-            for item in items
-        ):
-            raise GitHubRequestError("invalid repository search items")
+        if not isinstance(items, list):
+            raise GitHubRequestError("invalid repository search results")
+    else:
+        items = [payload]
+    for item in items:
+        if not isinstance(item, dict) or not REPO_NAME.fullmatch(str(item.get("full_name", ""))):
+            raise GitHubRequestError("missing or invalid repository name")
     return payload
 
 
@@ -275,6 +290,8 @@ def catalog_record(repo: dict[str, Any]) -> dict[str, Any]:
         for field, allowed_types in CATALOG_FIELD_TYPES.items()
         if field in repo and type(repo[field]) in allowed_types
     }
+    if "full_name" in record:
+        record["html_url"] = f"https://github.com/{record['full_name']}"
     license_info = repo.get("license")
     if isinstance(license_info, dict):
         spdx_id = license_info.get("spdx_id")
@@ -285,12 +302,16 @@ def catalog_record(repo: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def fetch_github_repo_info(owner: str, name: str) -> dict[str, Any] | None:
+def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> dict[str, Any] | None:
     try:
         repo = github_get(f"/repos/{owner}/{name}")
+        if reviewed and repo["full_name"].casefold() != f"{owner}/{name}".casefold():
+            raise GitHubRequestError(f"update the reviewed name to {repo['full_name']}")
     except GitHubRateLimitError:
         raise
     except GitHubRequestError as exc:
+        if reviewed:
+            raise GitHubRequestError(f"Could not refresh reviewed project {owner}/{name}: {exc}") from exc
         print(f"Skipping seed {owner}/{name} ({exc}).", file=sys.stderr)
         return None
     return catalog_record(repo) if is_public_repo(repo) else None
@@ -315,10 +336,62 @@ def load_local_data() -> dict[str, Any]:
             }
     return {}
 
-def save_local_data(data: dict[str, Any]) -> None:
+
+def publish_catalog(
+    cache: dict[str, Any], history: dict[str, dict[str, int]], readme: str
+) -> None:
+    """Stage all outputs before replacing any file from the last successful run."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with open(DATA_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    history_path = DATA_DIR / "weekly_history.json"
+    with tempfile.TemporaryDirectory(dir=DATA_DIR) as directory:
+        stage = Path(directory)
+        (stage / DATA_PATH.name).write_text(json.dumps(cache, indent=2), encoding="utf-8")
+        (stage / history_path.name).write_text(
+            json.dumps(history, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+        )
+        (stage / README_PATH.name).write_text(readme, encoding="utf-8")
+        for path in (DATA_PATH, history_path, README_PATH):
+            (stage / path.name).replace(path)
+
+
+def load_curation() -> dict[str, dict[str, Any]]:
+    path = DATA_DIR / "curated.json"
+    if not path.exists():
+        return {}
+    records = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(records, dict):
+        raise ValueError(f"{path} must map repository names to editorial decisions")
+
+    rules = {}
+    for name, rule in records.items():
+        key = name.casefold()
+        if not REPO_NAME.fullmatch(name) or key in rules or not isinstance(rule, dict):
+            raise ValueError(f"Invalid or duplicate repository in {path}: {name}")
+        if "exclude_from" in rule:
+            categories = rule["exclude_from"]
+            if (
+                set(rule) != {"exclude_from"}
+                or not isinstance(categories, list)
+                or not categories
+                or any(not isinstance(cat, str) or cat not in CATEGORIES for cat in categories)
+            ):
+                raise ValueError(f"Invalid category exclusion for {name}")
+        else:
+            if (
+                rule.keys() - {"category", "description", "license_url"}
+                or not isinstance(rule.get("category"), str)
+                or rule["category"] not in CATEGORIES
+                or not isinstance(rule.get("description"), str)
+                or not rule["description"].strip()
+            ):
+                raise ValueError(f"Expected a category and description for {name}")
+            if "license_url" in rule and not re.fullmatch(
+                rf"https://github\.com/{re.escape(name)}/blob/[\w./-]+", str(rule["license_url"]), re.I
+            ):
+                raise ValueError(f"Expected a link to the license in {name}")
+        rules[key] = rule
+    return rules
+
 
 def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) -> bool:
     if not repo_info or repo_info.get("archived") is not False:
@@ -343,20 +416,158 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
 
     license_info = repo_info.get("license")
     license_id = license_info.get("spdx_id") if isinstance(license_info, dict) else None
-    return isinstance(license_id, str) and license_id.strip().upper() not in UNVERIFIED_LICENSE_IDS
+    return bool(repo_info.get("license_url")) or (
+        isinstance(license_id, str) and license_id.strip().upper() not in UNVERIFIED_LICENSE_IDS
+    )
 
-def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
+
+def rank_category(
+    category: str,
+    repos: list[dict[str, Any]],
+    rules: dict[str, dict[str, Any]],
+    activity_cutoff: dt.datetime,
+) -> list[dict[str, Any]]:
+    candidates = {}
+    signal = CATEGORY_SIGNALS.get(category)
+    for repo in repos:
+        name = repo.get("full_name", "")
+        key = name.casefold()
+        rule = rules.get(key, {})
+        if not REPO_NAME.fullmatch(name) or category in rule.get("exclude_from", []):
+            continue
+        if "category" in rule:
+            if rule["category"] != category:
+                continue
+            # Editorial fields belong to the published entry, never the GitHub cache.
+            repo = repo | rule
+        elif signal and not signal.search(repo.get("description") or ""):
+            continue
+        if is_valid_repo(repo, activity_cutoff=activity_cutoff):
+            candidates.setdefault(key, repo)
+
+    return sorted(
+        candidates.values(),
+        key=lambda repo: (
+            "category" not in repo,
+            -repo["stargazers_count"],
+            repo["full_name"].casefold(),
+        ),
+    )[:CATEGORY_LIMIT]
+
+
+def load_history(path: Path, today: dt.date) -> dict[str, dict[str, int]]:
+    if not path.exists():
+        return {}
+    history = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(history, dict):
+        raise ValueError(f"Expected dated snapshots in {path}")
+    recent = {}
+    for day, snapshot in history.items():
+        date = dt.date.fromisoformat(day)
+        if date.isoformat() != day or date > today or not isinstance(snapshot, dict):
+            raise ValueError(f"Invalid snapshot for {day}")
+        if (today - date).days > MAX_BASELINE_AGE:
+            continue
+        for name, count in snapshot.items():
+            if not REPO_NAME.fullmatch(name) or type(count) is not int or count < 0:
+                raise ValueError(f"Invalid star count or repository for {day}: {name}")
+        recent[day] = snapshot
+    return recent
+
+
+def weekly_discovery(
+    categories_data: dict[str, list[dict[str, Any]]],
+    history: dict[str, dict[str, int]],
+    today: dt.date,
+) -> list[str]:
+    """Record only published projects, counting cross-listed repositories once."""
+    projects = {}
+    for category, repos in categories_data.items():
+        for repo in repos:
+            projects.setdefault(repo["full_name"].casefold(), (category, repo))
+    history[today.isoformat()] = {
+        repo["full_name"]: repo["stargazers_count"] for _, repo in projects.values()
+    }
+    target = (today - dt.timedelta(days=WEEKLY_DAYS)).isoformat()
+    baseline = max((day for day in history if day <= target and history[day]), default=None)
+    if not baseline or not projects:
+        return []
+
+    previous = {name.casefold(): count for name, count in history[baseline].items()}
+    gains = []
+    additions = []
+    for key, (_, repo) in projects.items():
+        if key not in previous:
+            additions.append(repo)
+        else:
+            gain = repo["stargazers_count"] - previous[key]
+            if gain > 0:
+                gains.append((gain, key))
+
+    days = (today - dt.date.fromisoformat(baseline)).days
+    lines = [
+        "## Weekly discovery",
+        "",
+        f"Comparing {baseline} and {today} (UTC). "
+        f"{len(projects) - len(additions)} projects appeared on both lists.",
+        "",
+    ]
+    if gains:
+        lines.extend([
+            "### Biggest star gains",
+            "",
+            f"| Project | Category | Stars | {days}-day gain |",
+            "| --- | --- | ---: | ---: |",
+        ])
+        gains.sort(key=lambda pair: (-pair[0], pair[1]))
+        for gain, key in gains[:WEEKLY_LIMIT]:
+            category, repo = projects[key]
+            lines.append(
+                f"| [{repo['full_name']}]({repo['html_url']}) | {category} "
+                f"| {repo['stargazers_count']:,} | +{gain:,} |"
+            )
+        lines.append("")
+    if additions:
+        # Surface smaller projects among the newly listed or returning entries.
+        additions.sort(key=lambda repo: (repo["stargazers_count"], repo["full_name"].casefold()))
+        lines.extend([
+            "### New to the list",
+            "",
+            f"Showing {min(WEEKLY_LIMIT, len(additions))} of {len(additions)} new or returning "
+            f"projects since {baseline}, starting with the fewest stars.",
+            "",
+            "| Project | What it does | Stars |",
+            "| --- | --- | ---: |",
+        ])
+        for repo in additions[:WEEKLY_LIMIT]:
+            summary = textwrap.shorten(repo.get("description") or "No description", 150, placeholder="…")
+            summary = summary.replace("|", r"\|")
+            lines.append(
+                f"| [{repo['full_name']}]({repo['html_url']}) | {summary} | {repo['stargazers_count']:,} |"
+            )
+        lines.append("")
+    if not gains and not additions:
+        lines.extend(["No positive star gains or new entries in this period.", ""])
+    return lines
+
+
+def generate_markdown(
+    categories_data: dict[str, list[dict[str, Any]]],
+    *,
+    today: dt.date | None = None,
+    weekly: list[str] | None = None,
+) -> str:
     """Render each category in its supplied ranking order."""
-    tz = dt.timezone.utc
-    today = dt.datetime.now(tz).strftime('%Y-%m-%d')
-    
+    today = today or dt.datetime.now(dt.timezone.utc).date()
     md = [
         "# Awesome AI",
         "",
-        "A curated list of advanced Artificial Intelligence research, frameworks, and datasets.",
+        "Find AI tools, frameworks and datasets by task. The catalog updates daily with "
+        "reviewed picks and GitHub search results.",
         "",
         f"> Last Updated: {today} (UTC)",
         "",
+        *(weekly or []),
         "## Contents",
         ""
     ]
@@ -385,21 +596,28 @@ def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
             
             license_info = repo.get("license")
             lic = license_info.get("spdx_id") if license_info else "N/A"
+            if "license_url" in repo:
+                lic = f"[terms]({repo['license_url']})"
             
-            md.append(f"- [{name}]({url}) — {desc} `{lang}` · ⭐ {stars:,} · forks {forks:,} · updated {pushed_at} · license {lic}")
+            reviewed = " · **Reviewed**" if "category" in repo else ""
+            md.append(
+                f"- [{name}]({url}) — {desc} `{lang}` · ⭐ {stars:,} · forks {forks:,} "
+                f"· updated {pushed_at} · license {lic}{reviewed}"
+            )
         md.append("")
         
     md.append("---")
-    md.append("*This repository is automatically updated daily via GitHub Actions.*")
+    md.append("[How projects are selected and how to suggest corrections](CURATION_PROMPT.md)")
+    md.append("")
+    md.append("Licenses refer to the repositories. Models and datasets may have separate terms.")
     
-    return "\n".join(md)
+    return "\n".join(md) + "\n"
 
-def load_seed_candidates(local_data: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    seeds_by_category: dict[str, list[dict[str, Any]]] = {}
+
+def read_seed_sources() -> list[tuple[str, str]]:
+    sources = []
     if not SEED_SOURCES_PATH.exists():
-        return seeds_by_category
-
-    fetched: dict[str, dict[str, Any] | None] = {}
+        return sources
     for line in SEED_SOURCES_PATH.read_text(encoding="utf-8").splitlines():
         source, separator, category = line.partition("|")
         if source.lstrip().startswith("#"):
@@ -414,21 +632,36 @@ def load_seed_candidates(local_data: dict[str, Any]) -> dict[str, list[dict[str,
         if separator and category not in CATEGORIES:
             print(f"Skipping seed {full_name} with unknown category {category!r}.", file=sys.stderr)
             continue
+        sources.append((full_name, category))
+    return sources
+
+
+def load_seed_candidates(
+    local_data: dict[str, Any], rules: dict[str, dict[str, Any]]
+) -> dict[str, list[dict[str, Any]]]:
+    sources = read_seed_sources()
+    sources.extend((name, rule["category"]) for name, rule in rules.items() if "category" in rule)
+    seeds_by_category: dict[str, list[dict[str, Any]]] = {}
+    fetched: dict[str, dict[str, Any] | None] = {}
+    for full_name, category in sources:
         if not category and full_name in local_data:
             continue
 
         seed_key = full_name.casefold()
         if seed_key not in fetched:
             print(f"Fetching seed repo: {full_name}")
+            owner, name = full_name.split("/")
             try:
-                fetched[seed_key] = fetch_github_repo_info(owner, name)
+                fetched[seed_key] = fetch_github_repo_info(
+                    owner, name, reviewed="category" in rules.get(seed_key, {})
+                )
             except GitHubRateLimitError as exc:
                 raise GitHubRateLimitError(f"{full_name} ({exc})") from exc
             time.sleep(1)
 
         repo = fetched[seed_key]
         if repo:
-            local_data[full_name] = repo
+            local_data[repo["full_name"]] = repo
             if category:
                 seeds_by_category.setdefault(category, []).append(repo)
 
@@ -437,15 +670,17 @@ def load_seed_candidates(local_data: dict[str, Any]) -> dict[str, list[dict[str,
 
 def main() -> int:
     print("Starting Awesome-AI update...")
-    activity_cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
+    now = dt.datetime.now(dt.timezone.utc)
+    today = now.date()
+    activity_cutoff = now - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
+    history_path = DATA_DIR / "weekly_history.json"
     local_data = load_local_data()
     try:
-        seeds_by_category = load_seed_candidates(local_data)
-    except GitHubRateLimitError as exc:
-        print(
-            f"GitHub rate limit blocked seed {exc}. Kept the existing README and cache.",
-            file=sys.stderr,
-        )
+        rules = load_curation()
+        history = load_history(history_path, today)
+        seeds_by_category = load_seed_candidates(local_data, rules)
+    except (GitHubRequestError, ValueError, OSError) as exc:
+        print(f"Could not prepare catalog: {exc}. Kept the existing files.", file=sys.stderr)
         return 1
 
     # Search categories
@@ -473,22 +708,12 @@ def main() -> int:
             category_repos.extend(results)
 
         category_repos.extend(seeds_by_category.get(cat, []))
-        candidates: dict[str, dict[str, Any]] = {}
-        for repo in category_repos:
-            full_name = repo.get("full_name")
-            if full_name and is_valid_repo(repo, activity_cutoff=activity_cutoff):
-                candidates.setdefault(full_name.casefold(), repo)
+        categories_data[cat] = rank_category(cat, category_repos, rules, activity_cutoff)
 
-        categories_data[cat] = sorted(
-            candidates.values(),
-            key=lambda repo: (-repo["stargazers_count"], repo["full_name"].casefold()),
-        )[:CATEGORY_LIMIT]
-    
-    md_content = generate_markdown(categories_data)
-    save_local_data(local_data)
-    with open(README_PATH, "w", encoding="utf-8") as f:
-        f.write(md_content)
-        
+    weekly = weekly_discovery(categories_data, history, today)
+    md_content = generate_markdown(categories_data, today=today, weekly=weekly)
+    publish_catalog(local_data, history, md_content)
+
     print("Updated README.md successfully.")
     return 0
 
