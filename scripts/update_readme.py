@@ -672,32 +672,55 @@ def read_seed_sources() -> list[tuple[str, str]]:
     return sources
 
 
+def update_repository_cache(
+    local_data: dict[str, Any],
+    updates: dict[str, dict[str, Any] | None],
+    sources: list[tuple[str, str]],
+) -> None:
+    """Apply case-folded updates, including removals (None), to records and URL-only aliases."""
+    if not updates:
+        return
+    url_only = {name.casefold(): name for name, category in sources if not category}
+    aliases = {}
+    for name, repo in list(local_data.items()):
+        key = name.casefold()
+        canonical = repo.get("full_name", "").casefold()
+        if key not in updates and canonical not in updates:
+            continue
+        # A direct lookup of an alias takes precedence over its previous destination.
+        current = updates.get(key, updates.get(canonical))
+        if current is None or name != current["full_name"]:
+            del local_data[name]
+        if key in url_only and key not in updates:
+            aliases[key] = current
+
+    for key, repo in (aliases | updates).items():
+        if repo is None:
+            continue
+        local_data[repo["full_name"]] = repo
+        if key in url_only and key != repo["full_name"].casefold():
+            local_data[url_only[key]] = repo
+
+
 def load_seed_candidates(
-    local_data: dict[str, Any], rules: dict[str, dict[str, Any]]
+    local_data: dict[str, Any],
+    rules: dict[str, dict[str, Any]],
+    sources: list[tuple[str, str]] | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
     reviewed_categories = {
         key: rule["category"] for key, rule in rules.items() if "category" in rule
     }
-    sources = read_seed_sources()
-    url_only = {name.casefold() for name, category in sources if not category}
-    cached_names: set[str] = set()
-    reviewed_aliases: dict[str, str] = {}
-    # Rebuild reviewed records from direct lookups, even if a project has gone private.
-    for name, repo in list(local_data.items()):
-        key = name.casefold()
-        canonical = repo.get("full_name", "").casefold()
-        if key in reviewed_categories or canonical in reviewed_categories:
-            del local_data[name]
-            if key in url_only and key not in reviewed_categories:
-                reviewed_aliases[name] = canonical
-                cached_names.add(key)
-        else:
-            cached_names.update((key, canonical))
+    if sources is None:
+        sources = read_seed_sources()
+    cached_names = {name.casefold() for name in local_data}
+    cached_names.update(repo.get("full_name", "").casefold() for repo in local_data.values())
 
-    sources.extend(reviewed_categories.items())
     seeds_by_category: dict[str, list[dict[str, Any]]] = {}
     fetched: dict[str, dict[str, Any] | None] = {}
-    for full_name, category in sources:
+    # A reviewed project that is no longer public must also disappear from its aliases.
+    updates: dict[str, dict[str, Any] | None] = dict.fromkeys(reviewed_categories)
+    redirects: dict[str, str] = {}
+    for full_name, category in [*sources, *reviewed_categories.items()]:
         seed_key = full_name.casefold()
         if not category and seed_key in cached_names:
             continue
@@ -715,24 +738,23 @@ def load_seed_candidates(
 
         repo = fetched[seed_key]
         if repo:
-            # An old seed may redirect to a reviewed project with its own direct lookup.
             canonical = repo["full_name"].casefold()
-            if canonical != seed_key and canonical in reviewed_categories:
-                if not category:
-                    reviewed_aliases[full_name] = canonical
-                continue
-            # Keep the original URL-only key across renames, but use GitHub's casing otherwise.
-            cache_key = full_name if not category and canonical != seed_key else repo["full_name"]
-            local_data[cache_key] = repo
             cached_names.update((seed_key, canonical))
+            if canonical != seed_key:
+                redirects[seed_key] = canonical
+                if canonical in reviewed_categories:
+                    continue
             if category:
+                updates[canonical] = repo
                 seeds_by_category.setdefault(category, []).append(repo)
+            else:
+                # A cache-only alias must not overwrite a categorized lookup.
+                updates.setdefault(canonical, repo)
 
-    # Redirects must use the reviewed project's fresh public record, too.
-    for alias, canonical in reviewed_aliases.items():
-        if (repo := fetched[canonical]) is not None:
-            local_data[alias] = repo
-
+    # Resolve redirects after all direct lookups, regardless of seed order.
+    for alias, canonical in redirects.items():
+        updates[alias] = updates[canonical]
+    update_repository_cache(local_data, updates, sources)
     return seeds_by_category
 
 
@@ -746,13 +768,15 @@ def main() -> int:
         rules = load_curation()
         history = load_history(history_path, today)
         local_data = load_local_data()
-        seeds_by_category = load_seed_candidates(local_data, rules)
+        sources = read_seed_sources()
+        seeds_by_category = load_seed_candidates(local_data, rules, sources)
     except (GitHubRequestError, ValueError, OSError) as exc:
         print(f"Could not prepare catalog: {exc}. Kept the existing files.", file=sys.stderr)
         return 1
 
     # Search categories
     categories_data = {k: [] for k in CATEGORIES.keys()}
+    search_updates = {}
     delay_between_searches = search_interval(github_headers())
     search_started = False
     
@@ -774,12 +798,13 @@ def main() -> int:
             for repo in results:
                 if "category" in rules.get(repo["full_name"].casefold(), {}):
                     continue
-                local_data[repo["full_name"]] = repo
+                search_updates[repo["full_name"].casefold()] = repo
                 category_repos.append(repo)
 
         category_repos.extend(seeds_by_category.get(cat, []))
         categories_data[cat] = rank_category(cat, category_repos, rules, activity_cutoff)
 
+    update_repository_cache(local_data, search_updates, sources)
     weekly = weekly_discovery(categories_data, history, today)
     md_content = generate_markdown(categories_data, today=today, weekly=weekly)
     try:

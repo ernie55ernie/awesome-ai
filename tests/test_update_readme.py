@@ -574,6 +574,88 @@ class UpdateReadmeTests(unittest.TestCase):
             [f"{api}/repos/old/repo"] + [f"{api}/repos/new/project"] * 3,
         )
 
+    def test_categorized_seed_replaces_old_and_case_variant_cache_keys(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/org/project | Test category\n", encoding="utf-8"
+        )
+        for target in ("Org/Project", "new/project"):
+            with self.subTest(target=target):
+                stale = repository("org/project")
+                cache = {
+                    "org/project": stale,
+                    "ORG/Project": stale,
+                    target.upper(): repository(target),
+                }
+                self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                fresh = repository(target) | {"stargazers_count": 900}
+                self.get.return_value = github_response(200, fresh)
+
+                with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
+                    self.assertEqual(update_readme.main(), 0)
+
+                self.assertEqual(json.loads(self.data_path.read_bytes()), {target: fresh})
+
+    def test_categorized_redirect_refreshes_url_only_aliases_in_either_order(self):
+        categorized = "https://github.com/old/repo | Test category"
+        url_only = "https://github.com/Old/Repo"
+        aliases = ["https://github.com/other/alias", "https://github.com/uncached/alias"]
+        for sources in ([url_only, categorized, *aliases], [categorized, *aliases, url_only]):
+            with self.subTest(sources=sources):
+                self.seed_sources_path.write_text("\n".join(sources), encoding="utf-8")
+                stale = repository("new/project")
+                cache = {"old/repo": repository("old/repo"), "other/alias": stale}
+                self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                self.get.reset_mock()
+                first = repository("New/Project") | {"stargazers_count": 900}
+                second = first | {"stargazers_count": 950}
+                self.get.side_effect = [github_response(200, repo) for repo in (first, stale, second)]
+                keys = ["New/Project", "Old/Repo", "other/alias", "uncached/alias"]
+                with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
+                    for fresh in (first, second):
+                        self.assertEqual(update_readme.main(), 0)
+                        cache = json.loads(self.data_path.read_bytes())
+                        self.assertEqual(cache, dict.fromkeys(keys, fresh))
+                self.assertEqual(self.get.call_count, 3)
+
+    def test_categorized_redirect_defers_to_reviewed_lookup_even_when_private(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\nhttps://github.com/other/alias\n",
+            encoding="utf-8",
+        )
+        self.curated_path.write_text(json.dumps({
+            "New/Project": {"category": "Test category", "description": "Reviewed project."}
+        }), encoding="utf-8")
+        redirect = repository("NEW/PROJECT") | {"stargazers_count": 700}
+        fresh = repository("New/Project") | {"stargazers_count": 900}
+        private = repository("New/Project", visibility="private", private=True)
+        public_cache = {"New/Project": fresh, "other/alias": fresh}
+        for direct, expected in ((fresh, public_cache), (private, {})):
+            with self.subTest(visibility=direct["visibility"]):
+                stale = repository("old/repo")
+                cache = {"OLD/Repo": stale, "other/alias": stale}
+                self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                self.get.side_effect = [github_response(200, redirect), github_response(200, direct)]
+                with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
+                    self.assertEqual(update_readme.main(), 0)
+                self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+
+    def test_search_refresh_keeps_categorized_redirect_and_url_only_alias_in_sync(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\nhttps://github.com/old/repo\n",
+            encoding="utf-8",
+        )
+        found = repository("New/Project") | {"stargazers_count": 950}
+        self.get.side_effect = [
+            github_response(200, repository("new/project")),
+            search_response(found),
+            search_response(),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        expected = json.loads(self.existing_data) | {"New/Project": found, "old/repo": found}
+        self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+
     def test_categorized_seeds_compete_with_search_results(self):
         curated = repository("seed/curated") | {"stargazers_count": 900}
         previous = curated | {
