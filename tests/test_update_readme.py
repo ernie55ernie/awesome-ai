@@ -514,6 +514,21 @@ class UpdateReadmeTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(self.data_path.read_bytes())["seed/repo"], seed)
 
+    def test_url_only_seed_reuses_github_spelling_across_refreshes(self):
+        self.seed_sources_path.write_text("https://github.com/org/repo\n", encoding="utf-8")
+        seed = repository("Org/Repo")
+        self.get.return_value = github_response(200, seed)
+
+        with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
+            self.assertEqual(update_readme.main(), 0)
+            self.assertEqual(update_readme.main(), 0)
+
+        self.get.assert_called_once()
+        self.sleep.assert_called_once_with(1)
+        cache = json.loads(self.data_path.read_bytes())
+        self.assertEqual(cache["Org/Repo"], seed)
+        self.assertNotIn("org/repo", cache)
+
     def test_categorized_seeds_compete_with_search_results(self):
         curated = repository("seed/curated") | {"stargazers_count": 900}
         previous = curated | {

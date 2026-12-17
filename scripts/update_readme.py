@@ -687,12 +687,13 @@ def load_seed_candidates(
     sources = read_seed_sources()
     sources.extend(reviewed_categories.items())
     seeds_by_category: dict[str, list[dict[str, Any]]] = {}
+    cached_names = {name.casefold() for name in local_data}
     fetched: dict[str, dict[str, Any] | None] = {}
     for full_name, category in sources:
-        if not category and full_name in local_data:
+        seed_key = full_name.casefold()
+        if not category and seed_key in cached_names:
             continue
 
-        seed_key = full_name.casefold()
         if seed_key not in fetched:
             print(f"Fetching seed repo: {full_name}")
             owner, name = full_name.split("/")
@@ -711,6 +712,7 @@ def load_seed_candidates(
             if canonical != seed_key and canonical in reviewed_categories:
                 continue
             local_data[repo["full_name"]] = repo
+            cached_names.add(canonical)
             if category:
                 seeds_by_category.setdefault(category, []).append(repo)
 
