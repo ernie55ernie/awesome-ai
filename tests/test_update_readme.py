@@ -131,6 +131,42 @@ class UpdateReadmeTests(unittest.TestCase):
             self.assertEqual(len(snapshots), 1)
             self.assertEqual(next(iter(snapshots.values()))["Owner/Pick"], stars)
 
+    def test_redirect_merges_category_exclusions_for_seeds_and_search(self):
+        self.seed_sources_path.write_text("https://github.com/old/repo | Seed\n", encoding="utf-8")
+        self.curated_path.write_text(json.dumps({
+            "Old/Repo": {"exclude_from": ["Seed", "Search"]},
+            "new/repo": {"exclude_from": ["Canonical"]},
+        }), encoding="utf-8")
+        current = repository("New/Repo")
+        categories = {
+            "Seed": [], "Search": ["first"], "Canonical": ["second"], "Allowed": ["third"],
+        }
+        self.get.side_effect = [
+            github_response(200, current),
+            search_response(current), search_response(current), search_response(current),
+        ]
+
+        with patch.object(update_readme, "CATEGORIES", categories):
+            self.assertEqual(update_readme.main(), 0)
+
+        excluded, allowed = self.readme_path.read_text(encoding="utf-8").split("## Allowed\n")
+        self.assertNotIn("[New/Repo]", excluded)
+        self.assertIn("[New/Repo]", allowed)
+
+    def test_cached_url_alias_keeps_category_exclusions_without_another_lookup(self):
+        self.seed_sources_path.write_text("https://github.com/old/repo\n", encoding="utf-8")
+        self.curated_path.write_text(json.dumps({
+            "old/repo": {"exclude_from": ["Test category"]},
+        }), encoding="utf-8")
+        current = repository("New/Repo")
+        self.data_path.write_text(json.dumps({"Old/Repo": current}), encoding="utf-8")
+        self.get.side_effect = [search_response(current), search_response()]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        self.assertEqual(self.get.call_count, 2)
+        self.assertNotIn("[New/Repo]", self.readme_path.read_text(encoding="utf-8"))
+
     def test_duplicate_editorial_keys_stop_refresh_before_fetching(self):
         self.get.side_effect = AssertionError("Invalid curation must stop before GitHub requests")
         for entry in (
@@ -688,6 +724,36 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
                 snapshot = next(iter(json.loads(self.history_path.read_bytes()).values()))
                 self.assertEqual(snapshot, {"New/Project": 900} if expected else {})
+
+    def test_private_redirect_clears_aliases_and_blocks_stale_search_results(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\nhttps://github.com/other/alias\n",
+            encoding="utf-8",
+        )
+        old = repository("OLD/Repo")
+        current = repository("New/Project")
+        private = repository("NEW/project", visibility="private", private=True)
+        private["description"] = "Private project details"
+        for reviewed in (True, False):
+            with self.subTest(reviewed=reviewed):
+                rules = {"new/project": {"category": "Test category", "description": "Pick."}}
+                self.curated_path.write_text(json.dumps(rules if reviewed else {}), encoding="utf-8")
+                cache = json.loads(self.existing_data) | {
+                    "OLD/Repo": old, "New/Project": current, "Other/Alias": old,
+                }
+                self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                lookups = [github_response(200, private)] * (2 if reviewed else 1)
+                self.get.side_effect = lookups + [
+                    search_response(old, current, repository("other/alias")), search_response(),
+                ]
+
+                self.assertEqual(update_readme.main(), 0)
+
+                self.assertEqual(json.loads(self.data_path.read_bytes()), json.loads(self.existing_data))
+                self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
+                readme = self.readme_path.read_text(encoding="utf-8").casefold()
+                for text in ("old/repo", "new/project", "other/alias", "private project details"):
+                    self.assertNotIn(text, readme)
 
     def test_stale_search_cannot_restore_a_redirected_seed(self):
         self.seed_sources_path.write_text(

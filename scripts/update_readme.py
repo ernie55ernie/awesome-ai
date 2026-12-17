@@ -336,6 +336,7 @@ def validate_reviewed_record(repo: dict[str, Any], expected_name: str) -> None:
 
 
 def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> dict[str, Any] | None:
+    """Return a public record, the resolved name for a nonpublic repo, or None on failure."""
     try:
         repo = catalog_record(github_get(f"/repos/{owner}/{name}"))
         if reviewed:
@@ -347,7 +348,11 @@ def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> 
             raise GitHubRequestError(f"Could not refresh reviewed project {owner}/{name}: {exc}") from exc
         print(f"Skipping seed {owner}/{name} ({exc}).", file=sys.stderr)
         return None
-    return repo if is_public_repo(repo) else None
+    if is_public_repo(repo):
+        return repo
+    if repo.get("private") is True or repo.get("visibility") in ("private", "internal"):
+        return {"full_name": repo["full_name"]}
+    return None
 
 
 def search_github(query: str, limit: int = QUERY_RESULT_LIMIT) -> list[dict[str, Any]]:
@@ -487,14 +492,21 @@ def rank_category(
     repos: list[dict[str, Any]],
     rules: dict[str, dict[str, Any]],
     activity_cutoff: dt.datetime,
+    redirects: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
+    redirects = redirects or {}
+    excluded = {
+        redirects.get(key, key)
+        for key, rule in rules.items()
+        if category in rule.get("exclude_from", ())
+    }
     candidates = {}
     signal = CATEGORY_SIGNALS.get(category)
     for repo in repos:
         name = repo.get("full_name", "")
         key = name.casefold()
         rule = rules.get(key, {})
-        if not REPO_NAME.fullmatch(name) or category in rule.get("exclude_from", []):
+        if not REPO_NAME.fullmatch(name) or redirects.get(key, key) in excluded:
             continue
         if "category" in rule:
             if rule["category"] != category:
@@ -736,8 +748,8 @@ def load_seed_candidates(
     local_data: dict[str, Any],
     rules: dict[str, dict[str, Any]],
     sources: list[tuple[str, str]] | None = None,
-) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str]]:
-    """Return category candidates and known redirects keyed by case-folded repository name."""
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str], set[str]]:
+    """Return category candidates, known redirects and nonpublic repository names."""
     reviewed_categories = {
         key: rule["category"] for key, rule in rules.items() if "category" in rule
     }
@@ -750,9 +762,9 @@ def load_seed_candidates(
 
     seeds_by_category: dict[str, list[dict[str, Any]]] = {}
     fetched: dict[str, dict[str, Any] | None] = {}
-    # A reviewed project that is no longer public must also disappear from its aliases.
     updates: dict[str, dict[str, Any] | None] = dict.fromkeys(reviewed_categories)
     redirects: dict[str, str] = {}
+    nonpublic: set[str] = set()
     for full_name, category in [*sources, *reviewed_categories.items()]:
         seed_key = full_name.casefold()
         if not category and seed_key in cached_names:
@@ -777,6 +789,9 @@ def load_seed_candidates(
                 redirects[seed_key] = canonical
                 if canonical in reviewed_categories:
                     continue
+            if not is_public_repo(repo):
+                nonpublic.add(canonical)
+                continue
             if category:
                 updates[canonical] = repo
                 seeds_by_category.setdefault(category, []).append(repo)
@@ -784,7 +799,9 @@ def load_seed_candidates(
                 # A cache-only alias must not overwrite a categorized lookup.
                 updates.setdefault(canonical, repo)
 
-    # Resolve redirects after all direct lookups, regardless of seed order.
+    # Remove nonpublic destinations and their aliases regardless of lookup order.
+    for canonical in nonpublic:
+        updates[canonical] = None
     for alias, canonical in redirects.items():
         updates[alias] = updates[canonical]
     # URL-only aliases can skip the lookup, even when their destination has since moved
@@ -795,7 +812,7 @@ def load_seed_candidates(
         if not category and key not in updates and target != key:
             redirects[key] = redirects.get(target, target)
     update_repository_cache(local_data, updates, sources)
-    return seeds_by_category, redirects
+    return seeds_by_category, redirects, nonpublic
 
 
 def main() -> int:
@@ -809,13 +826,14 @@ def main() -> int:
         history = load_history(history_path, today)
         local_data = load_local_data()
         sources = read_seed_sources()
-        seeds_by_category, redirects = load_seed_candidates(local_data, rules, sources)
+        seeds_by_category, redirects, nonpublic = load_seed_candidates(local_data, rules, sources)
     except (GitHubRequestError, ValueError, OSError) as exc:
         print(f"Could not prepare catalog: {exc}. Kept the existing files.", file=sys.stderr)
         return 1
 
     # Search categories
     categories_data = {k: [] for k in CATEGORIES.keys()}
+    suppressed_names = nonpublic.union(redirects)
     search_updates = {}
     delay_between_searches = search_interval(github_headers())
     search_started = False
@@ -837,13 +855,16 @@ def main() -> int:
                 return 1
             for repo in results:
                 key = repo["full_name"].casefold()
-                if key in redirects or "category" in rules.get(key, {}):
+                if key in suppressed_names or "category" in rules.get(key, {}):
                     continue
                 search_updates[key] = repo
                 category_repos.append(repo)
 
-        category_repos.extend(seeds_by_category.get(cat, []))
-        categories_data[cat] = rank_category(cat, category_repos, rules, activity_cutoff)
+        category_repos.extend(
+            repo for repo in seeds_by_category.get(cat, [])
+            if repo["full_name"].casefold() not in suppressed_names
+        )
+        categories_data[cat] = rank_category(cat, category_repos, rules, activity_cutoff, redirects)
 
     update_repository_cache(local_data, search_updates, sources)
     weekly = weekly_discovery(categories_data, history, today, redirects)
