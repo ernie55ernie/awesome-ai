@@ -304,11 +304,42 @@ def catalog_record(repo: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
+def parse_push_time(pushed_at: object) -> dt.datetime | None:
+    if not isinstance(pushed_at, str):
+        return None
+    try:
+        last_push = dt.datetime.fromisoformat(pushed_at.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return last_push if last_push.tzinfo is not None else None
+
+
+def validate_reviewed_record(repo: dict[str, Any], expected_name: str) -> None:
+    """Distinguish an incomplete catalog record from a known ineligible project."""
+    if repo["full_name"].casefold() != expected_name.casefold():
+        raise GitHubRequestError(f"update the reviewed name to {repo['full_name']}")
+    if repo.get("visibility") not in ("public", "private", "internal") or "private" not in repo:
+        raise GitHubRequestError("missing or invalid repository visibility")
+    if not is_public_repo(repo) or repo.get("archived") is True:
+        return
+
+    # catalog_record drops mistyped fields but preserves explicit nulls.
+    for field in ("archived", "name", "stargazers_count", "pushed_at", "license"):
+        if field not in repo:
+            raise GitHubRequestError(f"missing or invalid {field}")
+    if repo["name"].casefold() != expected_name.rsplit("/", 1)[-1].casefold():
+        raise GitHubRequestError("inconsistent repository name")
+    if repo["stargazers_count"] < 0:
+        raise GitHubRequestError("negative stargazers_count")
+    if repo["pushed_at"] is not None and parse_push_time(repo["pushed_at"]) is None:
+        raise GitHubRequestError("invalid pushed_at")
+
+
 def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> dict[str, Any] | None:
     try:
-        repo = github_get(f"/repos/{owner}/{name}")
-        if reviewed and repo["full_name"].casefold() != f"{owner}/{name}".casefold():
-            raise GitHubRequestError(f"update the reviewed name to {repo['full_name']}")
+        repo = catalog_record(github_get(f"/repos/{owner}/{name}"))
+        if reviewed:
+            validate_reviewed_record(repo, f"{owner}/{name}")
     except GitHubRateLimitError:
         raise
     except GitHubRequestError as exc:
@@ -316,7 +347,7 @@ def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> 
             raise GitHubRequestError(f"Could not refresh reviewed project {owner}/{name}: {exc}") from exc
         print(f"Skipping seed {owner}/{name} ({exc}).", file=sys.stderr)
         return None
-    return catalog_record(repo) if is_public_repo(repo) else None
+    return repo if is_public_repo(repo) else None
 
 
 def search_github(query: str, limit: int = QUERY_RESULT_LIMIT) -> list[dict[str, Any]]:
@@ -440,14 +471,8 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
         if kw in desc or kw in name:
             return False
 
-    pushed_at = repo_info.get("pushed_at")
-    if not isinstance(pushed_at, str):
-        return False
-    try:
-        last_push = dt.datetime.fromisoformat(pushed_at.replace("Z", "+00:00"))
-    except ValueError:
-        return False
-    if last_push.tzinfo is None or last_push < activity_cutoff:
+    last_push = parse_push_time(repo_info.get("pushed_at"))
+    if last_push is None or last_push < activity_cutoff:
         return False
 
     license_info = repo_info.get("license")
@@ -515,6 +540,7 @@ def weekly_discovery(
     categories_data: dict[str, list[dict[str, Any]]],
     history: dict[str, dict[str, int]],
     today: dt.date,
+    redirects: dict[str, str] | None = None,
 ) -> list[str]:
     """Record only published projects, counting cross-listed repositories once."""
     projects = {}
@@ -530,6 +556,10 @@ def weekly_discovery(
         return []
 
     previous = {name.casefold(): count for name, count in history[baseline].items()}
+    # Match known moves without rewriting history. Prefer a count under the current name.
+    for old, current in (redirects or {}).items():
+        if old in previous:
+            previous.setdefault(current, previous[old])
     gains = []
     additions = []
     for key, (_, repo) in projects.items():
@@ -706,14 +736,17 @@ def load_seed_candidates(
     local_data: dict[str, Any],
     rules: dict[str, dict[str, Any]],
     sources: list[tuple[str, str]] | None = None,
-) -> dict[str, list[dict[str, Any]]]:
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str]]:
+    """Return category candidates and known redirects keyed by case-folded repository name."""
     reviewed_categories = {
         key: rule["category"] for key, rule in rules.items() if "category" in rule
     }
     if sources is None:
         sources = read_seed_sources()
-    cached_names = {name.casefold() for name in local_data}
-    cached_names.update(repo.get("full_name", "").casefold() for repo in local_data.values())
+    cached_targets = {
+        name.casefold(): repo.get("full_name", name).casefold() for name, repo in local_data.items()
+    }
+    cached_names = set(cached_targets).union(cached_targets.values())
 
     seeds_by_category: dict[str, list[dict[str, Any]]] = {}
     fetched: dict[str, dict[str, Any] | None] = {}
@@ -754,8 +787,15 @@ def load_seed_candidates(
     # Resolve redirects after all direct lookups, regardless of seed order.
     for alias, canonical in redirects.items():
         updates[alias] = updates[canonical]
+    # URL-only aliases can skip the lookup, even when their destination has since moved
+    # or gone private. Keep those names out of search results as well.
+    for name, category in sources:
+        key = name.casefold()
+        target = cached_targets.get(key, key)
+        if not category and key not in updates and target != key:
+            redirects[key] = redirects.get(target, target)
     update_repository_cache(local_data, updates, sources)
-    return seeds_by_category
+    return seeds_by_category, redirects
 
 
 def main() -> int:
@@ -769,7 +809,7 @@ def main() -> int:
         history = load_history(history_path, today)
         local_data = load_local_data()
         sources = read_seed_sources()
-        seeds_by_category = load_seed_candidates(local_data, rules, sources)
+        seeds_by_category, redirects = load_seed_candidates(local_data, rules, sources)
     except (GitHubRequestError, ValueError, OSError) as exc:
         print(f"Could not prepare catalog: {exc}. Kept the existing files.", file=sys.stderr)
         return 1
@@ -796,16 +836,17 @@ def main() -> int:
                 )
                 return 1
             for repo in results:
-                if "category" in rules.get(repo["full_name"].casefold(), {}):
+                key = repo["full_name"].casefold()
+                if key in redirects or "category" in rules.get(key, {}):
                     continue
-                search_updates[repo["full_name"].casefold()] = repo
+                search_updates[key] = repo
                 category_repos.append(repo)
 
         category_repos.extend(seeds_by_category.get(cat, []))
         categories_data[cat] = rank_category(cat, category_repos, rules, activity_cutoff)
 
     update_repository_cache(local_data, search_updates, sources)
-    weekly = weekly_discovery(categories_data, history, today)
+    weekly = weekly_discovery(categories_data, history, today, redirects)
     md_content = generate_markdown(categories_data, today=today, weekly=weekly)
     try:
         publish_catalog(local_data, history, md_content)

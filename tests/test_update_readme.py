@@ -200,6 +200,50 @@ class UpdateReadmeTests(unittest.TestCase):
                 for call in self.get.call_args_list:
                     self.assertEqual(call.args[0], f"{update_readme.GITHUB_API}/repos/owner/pick")
 
+    def test_incomplete_reviewed_metadata_preserves_existing_catalog(self):
+        name = "previous/repo"
+        self.curated_path.write_text(json.dumps({
+            name: {"category": "Test category", "description": "Reviewed pick."}
+        }), encoding="utf-8")
+        history = b'{"2025-01-01": {"previous/repo": 500}}\n'
+        self.history_path.write_bytes(history)
+        repo = json.loads(self.existing_data)[name]
+        responses = [
+            {"full_name": name},
+            repo | {"stargazers_count": -1},
+            repo | {"pushed_at": "2025-01-01T00:00:00"},
+        ]
+        for field, invalid in (
+            ("visibility", "unknown"),
+            ("private", 0),
+            ("archived", "false"),
+            ("name", "another-repo"),
+            ("stargazers_count", True),
+            ("pushed_at", "not-a-date"),
+            ("license", {}),
+        ):
+            partial = repo.copy()
+            del partial[field]
+            responses.extend([partial, repo | {field: invalid}])
+        for response in responses:
+            with self.subTest(response=response):
+                self.get.side_effect = [
+                    github_response(200, response), search_response(), search_response(),
+                ]
+                self.assertEqual(update_readme.main(), 1)
+                self.assertEqual(self.readme_path.read_bytes(), self.existing_readme)
+                self.assertEqual(self.data_path.read_bytes(), self.existing_data)
+                self.assertEqual(self.history_path.read_bytes(), history)
+
+    def test_reviewed_metadata_accepts_explicit_nulls(self):
+        for fields in ({"license": None}, {"license": {"spdx_id": None}}, {"pushed_at": None}):
+            with self.subTest(fields=fields):
+                repo = repository("owner/pick") | fields
+                self.get.return_value = github_response(200, repo)
+                self.assertEqual(
+                    update_readme.fetch_github_repo_info("owner", "pick", reviewed=True), repo
+                )
+
     def test_refresh_compares_only_published_projects_and_preserves_baseline(self):
         now = datetime(2026, 6, 15, tzinfo=timezone.utc)
         history = {"2026-06-08": {"owner/growing": 200, "owner/removed": 500}}
@@ -634,10 +678,59 @@ class UpdateReadmeTests(unittest.TestCase):
                 stale = repository("old/repo")
                 cache = {"OLD/Repo": stale, "other/alias": stale}
                 self.data_path.write_text(json.dumps(cache), encoding="utf-8")
-                self.get.side_effect = [github_response(200, redirect), github_response(200, direct)]
-                with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
-                    self.assertEqual(update_readme.main(), 0)
+                self.get.side_effect = [
+                    github_response(200, redirect),
+                    github_response(200, direct),
+                    search_response(stale, repository("OTHER/alias"), redirect),
+                    search_response(),
+                ]
+                self.assertEqual(update_readme.main(), 0)
                 self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+                snapshot = next(iter(json.loads(self.history_path.read_bytes()).values()))
+                self.assertEqual(snapshot, {"New/Project": 900} if expected else {})
+
+    def test_stale_search_cannot_restore_a_redirected_seed(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\n", encoding="utf-8"
+        )
+        current = repository("New/Project")
+        stale = repository("OLD/Repo") | {"stargazers_count": 900}
+        self.get.side_effect = [
+            github_response(200, current), search_response(stale), search_response(stale),
+        ]
+
+        with patch.object(update_readme, "CATEGORY_LIMIT", 1):
+            self.assertEqual(update_readme.main(), 0)
+
+        cache = json.loads(self.data_path.read_bytes())
+        self.assertEqual(cache, json.loads(self.existing_data) | {"New/Project": current})
+        self.assertNotIn("old/repo", self.readme_path.read_text(encoding="utf-8").casefold())
+        history = json.loads(self.history_path.read_bytes())
+        self.assertEqual(list(history.values()), [{"New/Project": 500}])
+
+    def test_weekly_gain_follows_seed_redirect_without_rewriting_baseline(self):
+        now = datetime(2026, 6, 15, tzinfo=timezone.utc)
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\n", encoding="utf-8"
+        )
+        current = repository("New/Project") | {"pushed_at": now.isoformat()}
+        for baseline in ({"OLD/Repo": 450}, {"new/PROJECT": 450, "Old/Repo": 200}):
+            with self.subTest(baseline=baseline):
+                history = {"2026-06-08": baseline}
+                self.history_path.write_text(json.dumps(history), encoding="utf-8")
+                self.get.side_effect = [
+                    github_response(200, current), search_response(), search_response(),
+                ]
+                with patch.object(update_readme.dt, "datetime", wraps=datetime) as clock:
+                    clock.now.return_value = now
+                    self.assertEqual(update_readme.main(), 0)
+
+                weekly = self.readme_path.read_text(encoding="utf-8").split("## Contents")[0]
+                self.assertIn("[New/Project]", weekly)
+                self.assertIn("| 500 | +50 |", weekly)
+                self.assertNotIn("### New to the list", weekly)
+                history["2026-06-15"] = {"New/Project": 500}
+                self.assertEqual(json.loads(self.history_path.read_bytes()), history)
 
     def test_search_refresh_keeps_categorized_redirect_and_url_only_alias_in_sync(self):
         self.seed_sources_path.write_text(
