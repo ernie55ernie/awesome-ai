@@ -21,10 +21,12 @@ import datetime as dt
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import textwrap
 import time
+from contextlib import ExitStack
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
@@ -340,25 +342,61 @@ def load_local_data() -> dict[str, Any]:
 def publish_catalog(
     cache: dict[str, Any], history: dict[str, dict[str, int]], readme: str
 ) -> None:
-    """Stage all outputs before replacing any file from the last successful run."""
+    """Stage on each destination filesystem and undo completed replacements on failure."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    history_path = DATA_DIR / "weekly_history.json"
-    with tempfile.TemporaryDirectory(dir=DATA_DIR) as directory:
-        stage = Path(directory)
-        (stage / DATA_PATH.name).write_text(json.dumps(cache, indent=2), encoding="utf-8")
-        (stage / history_path.name).write_text(
-            json.dumps(history, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8"
-        )
-        (stage / README_PATH.name).write_text(readme, encoding="utf-8")
-        for path in (DATA_PATH, history_path, README_PATH):
-            (stage / path.name).replace(path)
+    outputs = {
+        DATA_PATH: json.dumps(cache, indent=2),
+        DATA_DIR / "weekly_history.json": json.dumps(
+            history, ensure_ascii=False, sort_keys=True, indent=2
+        ) + "\n",
+        README_PATH: readme,
+    }
+    with ExitStack() as cleanup:
+        staged = []
+        for path, contents in outputs.items():
+            directory = Path(cleanup.enter_context(tempfile.TemporaryDirectory(dir=path.parent)))
+            pending = directory / path.name
+            pending.write_text(contents, encoding="utf-8")
+            backup = None
+            if path.exists() or path.is_symlink():
+                backup = directory / "previous"
+                shutil.copy2(path, backup, follow_symlinks=False)
+            staged.append((path, pending, backup))
+
+        with ExitStack() as rollback:
+            for path, pending, backup in staged:
+                pending.replace(path)
+                if backup is None:
+                    rollback.callback(path.unlink, missing_ok=True)
+                else:
+                    rollback.callback(backup.replace, path)
+            rollback.pop_all()
+
+
+def unique_curation_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate key in curated.json: {key}")
+        fields[key] = value
+    return fields
+
+
+def is_license_url(name: str, url: object) -> bool:
+    if not isinstance(url, str) or any(part in {".", ".."} for part in url.split("/")):
+        return False
+    # A GitHub blob link needs both a ref and a file in the reviewed repository.
+    prefix = f"https://github.com/{name}/blob/"
+    if not url.lower().startswith(prefix.lower()):
+        return False
+    return re.fullmatch(r"[\w.-]+(?:/[\w.-]+)+", url[len(prefix):]) is not None
 
 
 def load_curation() -> dict[str, dict[str, Any]]:
     path = DATA_DIR / "curated.json"
     if not path.exists():
         return {}
-    records = json.loads(path.read_text(encoding="utf-8"))
+    records = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_curation_fields)
     if not isinstance(records, dict):
         raise ValueError(f"{path} must map repository names to editorial decisions")
 
@@ -385,9 +423,7 @@ def load_curation() -> dict[str, dict[str, Any]]:
                 or not rule["description"].strip()
             ):
                 raise ValueError(f"Expected a category and description for {name}")
-            if "license_url" in rule and not re.fullmatch(
-                rf"https://github\.com/{re.escape(name)}/blob/[\w./-]+", str(rule["license_url"]), re.I
-            ):
+            if "license_url" in rule and not is_license_url(name, rule["license_url"]):
                 raise ValueError(f"Expected a link to the license in {name}")
         rules[key] = rule
     return rules
@@ -639,8 +675,17 @@ def read_seed_sources() -> list[tuple[str, str]]:
 def load_seed_candidates(
     local_data: dict[str, Any], rules: dict[str, dict[str, Any]]
 ) -> dict[str, list[dict[str, Any]]]:
+    reviewed_categories = {
+        key: rule["category"] for key, rule in rules.items() if "category" in rule
+    }
+    # Rebuild reviewed records from direct lookups, even if a project has gone private.
+    for name, repo in list(local_data.items()):
+        canonical = repo.get("full_name", "").casefold()
+        if name.casefold() in reviewed_categories or canonical in reviewed_categories:
+            del local_data[name]
+
     sources = read_seed_sources()
-    sources.extend((name, rule["category"]) for name, rule in rules.items() if "category" in rule)
+    sources.extend(reviewed_categories.items())
     seeds_by_category: dict[str, list[dict[str, Any]]] = {}
     fetched: dict[str, dict[str, Any] | None] = {}
     for full_name, category in sources:
@@ -653,7 +698,7 @@ def load_seed_candidates(
             owner, name = full_name.split("/")
             try:
                 fetched[seed_key] = fetch_github_repo_info(
-                    owner, name, reviewed="category" in rules.get(seed_key, {})
+                    owner, name, reviewed=seed_key in reviewed_categories
                 )
             except GitHubRateLimitError as exc:
                 raise GitHubRateLimitError(f"{full_name} ({exc})") from exc
@@ -661,6 +706,10 @@ def load_seed_candidates(
 
         repo = fetched[seed_key]
         if repo:
+            # An old seed may redirect to a reviewed project with its own direct lookup.
+            canonical = repo["full_name"].casefold()
+            if canonical != seed_key and canonical in reviewed_categories:
+                continue
             local_data[repo["full_name"]] = repo
             if category:
                 seeds_by_category.setdefault(category, []).append(repo)
@@ -674,10 +723,10 @@ def main() -> int:
     today = now.date()
     activity_cutoff = now - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
     history_path = DATA_DIR / "weekly_history.json"
-    local_data = load_local_data()
     try:
         rules = load_curation()
         history = load_history(history_path, today)
+        local_data = load_local_data()
         seeds_by_category = load_seed_candidates(local_data, rules)
     except (GitHubRequestError, ValueError, OSError) as exc:
         print(f"Could not prepare catalog: {exc}. Kept the existing files.", file=sys.stderr)
@@ -704,15 +753,21 @@ def main() -> int:
                 )
                 return 1
             for repo in results:
+                if "category" in rules.get(repo["full_name"].casefold(), {}):
+                    continue
                 local_data[repo["full_name"]] = repo
-            category_repos.extend(results)
+                category_repos.append(repo)
 
         category_repos.extend(seeds_by_category.get(cat, []))
         categories_data[cat] = rank_category(cat, category_repos, rules, activity_cutoff)
 
     weekly = weekly_discovery(categories_data, history, today)
     md_content = generate_markdown(categories_data, today=today, weekly=weekly)
-    publish_catalog(local_data, history, md_content)
+    try:
+        publish_catalog(local_data, history, md_content)
+    except OSError as exc:
+        print(f"Could not publish catalog: {exc}", file=sys.stderr)
+        return 1
 
     print("Updated README.md successfully.")
     return 0

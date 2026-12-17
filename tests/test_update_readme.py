@@ -90,10 +90,12 @@ class UpdateReadmeTests(unittest.TestCase):
         }
         self.curated_path.write_text(json.dumps(editorial), encoding="utf-8")
         self.seed_sources_path.write_text(
+            "https://github.com/old/pick | Test category\n"
             "https://github.com/owner/pick | Test category\n", encoding="utf-8"
         )
         blocked = repository("Other/Blocked") | {"stargazers_count": 5000}
         popular = repository("other/popular") | {"stargazers_count": 4000}
+        stale = repository("OWNER/pick") | {"stargazers_count": 9999}
         for stars in (150, 180):
             pick = repository("Owner/Pick") | {
                 "stargazers_count": stars,
@@ -101,9 +103,10 @@ class UpdateReadmeTests(unittest.TestCase):
                 "description": f"Upstream description {stars}",
             }
             self.get.side_effect = [
+                github_response(200, stale),  # Redirect from old/pick
                 github_response(200, pick),
-                search_response(popular, blocked),
-                search_response(pick, blocked),
+                search_response(stale, popular, blocked),
+                search_response(stale, blocked),
             ]
             with patch.multiple(
                 update_readme,
@@ -119,12 +122,51 @@ class UpdateReadmeTests(unittest.TestCase):
             self.assertLess(first.index("Owner/Pick"), first.index("other/popular"))
             self.assertNotIn("Other/Blocked", first)
             self.assertIn("Other/Blocked", second)
-            self.assertNotIn("Owner/Pick", second)
+            self.assertNotIn("owner/pick", second.casefold())
             self.assertEqual(json.loads(self.curated_path.read_bytes()), editorial)
-            self.assertEqual(json.loads(self.data_path.read_bytes())["Owner/Pick"], pick)
+            cache = json.loads(self.data_path.read_bytes())
+            self.assertEqual(cache["Owner/Pick"], pick)
+            self.assertNotIn("OWNER/pick", cache)
             snapshots = json.loads(self.history_path.read_bytes())
             self.assertEqual(len(snapshots), 1)
             self.assertEqual(next(iter(snapshots.values()))["Owner/Pick"], stars)
+
+    def test_duplicate_editorial_keys_stop_refresh_before_fetching(self):
+        self.get.side_effect = AssertionError("Invalid curation must stop before GitHub requests")
+        for entry in (
+            '"owner/tool": {"exclude_from": ["Test category"]}, '
+            '"owner/tool": {"category": "Test category", "description": "Pick"}',
+            '"owner/tool": {"exclude_from": ["Test category"]}, '
+            '"Owner/Tool": {"exclude_from": ["Test category"]}',
+            '"owner/tool": {"category": "Test category", "description": "First", '
+            '"description": "Second"}',
+        ):
+            with self.subTest(entry=entry):
+                self.curated_path.write_text("{" + entry + "}", encoding="utf-8")
+                self.assertEqual(update_readme.main(), 1)
+                self.assert_catalog_unchanged()
+
+    def test_license_evidence_requires_a_file_inside_the_reviewed_repository(self):
+        def load_with_url(url):
+            rule = {"category": "Test category", "description": "Pick", "license_url": url}
+            self.curated_path.write_text(json.dumps({"owner/pick": rule}), encoding="utf-8")
+            return update_readme.load_curation()
+
+        base = "https://github.com/owner/pick/blob/"
+        for url in (
+            base + "main",
+            base + "main/",
+            base + "/LICENSE",
+            base + "main/./LICENSE",
+            base + "../../../another/other/blob/main/LICENSE",
+            base + "main/%2e%2e/LICENSE",
+            "https://github.com/owner/other/blob/main/LICENSE",
+            "https://github.com.example.org/owner/pick/blob/main/LICENSE",
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                load_with_url(url)
+        valid = base + "v1.2.0/docs/LICENSE.md"
+        self.assertEqual(load_with_url(valid)["owner/pick"]["license_url"], valid)
 
     def test_invalid_inputs_and_failed_reviewed_fetch_preserve_previous_outputs(self):
         rule = {"category": "Test category", "description": "A reviewed project."}
@@ -203,13 +245,47 @@ class UpdateReadmeTests(unittest.TestCase):
             for repo in repos
         }
         self.curated_path.write_text(json.dumps(editorial), encoding="utf-8")
+        stale_results = [repository(repo["full_name"].upper()) for repo in repos]
+        self.data_path.write_text(
+            json.dumps({repo["full_name"]: repo for repo in stale_results}), encoding="utf-8"
+        )
         self.get.side_effect = [github_response(200, repo) for repo in repos] + [
-            search_response(*repos), search_response(),
+            search_response(*stale_results), search_response(),
         ]
         self.assertEqual(update_readme.main(), 0)
         self.assertNotIn("Reviewed description.", self.readme_path.read_text(encoding="utf-8"))
-        self.assertNotIn("owner/private", json.loads(self.data_path.read_bytes()))
+        cache = json.loads(self.data_path.read_bytes())
+        self.assertEqual(cache, {repo["full_name"]: repo for repo in repos[1:]})
         self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
+
+    def test_failed_readme_replace_rolls_back_cache_and_history(self):
+        replace = Path.replace
+        staged = {}
+
+        def fail_readme(source, target):
+            staged.setdefault(target, source)
+            if target == self.readme_path:
+                raise OSError("Cannot replace README")
+            return replace(source, target)
+
+        self.get.return_value = search_response(repository("new/project"))
+        for previous in (None, b'{"2025-01-01": {"previous/repo": 300}}\n'):
+            with self.subTest(previous=previous):
+                staged.clear()
+                if previous is not None:
+                    self.history_path.write_bytes(previous)
+                with patch.object(Path, "replace", fail_readme):
+                    self.assertEqual(update_readme.main(), 1)
+                self.assertEqual(self.readme_path.read_bytes(), self.existing_readme)
+                self.assertEqual(self.data_path.read_bytes(), self.existing_data)
+                if previous is None:
+                    self.assertFalse(self.history_path.exists())
+                else:
+                    self.assertEqual(self.history_path.read_bytes(), previous)
+                self.assertTrue(staged[self.readme_path].is_relative_to(self.readme_path.parent))
+                self.assertFalse(staged[self.readme_path].is_relative_to(self.data_path.parent))
+                for target in (self.data_path, self.history_path):
+                    self.assertTrue(staged[target].is_relative_to(target.parent))
 
     def test_exhausted_search_preserves_catalog_after_a_success(self):
         failure = github_response(503, {"message": "Service unavailable"})
