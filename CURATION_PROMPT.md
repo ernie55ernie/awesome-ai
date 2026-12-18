@@ -58,7 +58,9 @@ The updater refreshes reviewed projects directly from GitHub. It applies the pub
 
 If GitHub returns too little information to determine a reviewed project's eligibility, the updater stops and keeps the last published files. Confirmed private or archived projects drop out of the published list.
 
-When GitHub redirects a seed, category exclusions under both the old and current names apply to the project. If the destination is private, the updater clears cached entries for both names and ignores stale search results for them.
+When GitHub redirects a seed, category exclusions under both the old and current names apply to the project. If an optional seed lookup fails, the updater keeps using its cached redirect until a successful lookup supersedes it.
+
+If a reviewed project moves to a new public name, update its entry in `curated.json` before the refresh can proceed. For a private or internal destination, the updater clears both names from the cache and ignores stale search results without logging the destination.
 
 ## Reviewed exceptions
 

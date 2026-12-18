@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -235,6 +236,40 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assert_catalog_unchanged()
                 for call in self.get.call_args_list:
                     self.assertEqual(call.args[0], f"{update_readme.GITHUB_API}/repos/owner/pick")
+
+    def test_reviewed_redirect_to_nonpublic_repo_removes_both_names_without_logging_target(self):
+        self.curated_path.write_text(json.dumps({
+            "old/repo": {"category": "Test category", "description": "Reviewed pick."}
+        }), encoding="utf-8")
+        old = repository("OLD/Repo")
+        current = repository("New/Project")
+        public = repository("other/public")
+        cache = json.loads(self.existing_data) | {"OLD/Repo": old, "New/Project": current}
+        for visibility in ("private", "internal"):
+            with self.subTest(visibility=visibility):
+                self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                target = repository(
+                    "NEW/project", visibility=visibility, private=visibility == "private"
+                )
+                self.get.side_effect = [
+                    github_response(200, target),
+                    search_response(old, current),
+                    search_response(public),
+                ]
+                log = StringIO()
+                with patch.multiple("sys", stdout=log, stderr=log):
+                    status = update_readme.main()
+
+                self.assertNotIn("new/project", log.getvalue().casefold())
+                self.assertEqual(status, 0)
+                expected = json.loads(self.existing_data) | {"other/public": public}
+                self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+                history = json.loads(self.history_path.read_bytes())
+                self.assertEqual(list(history.values()), [{"other/public": 500}])
+                readme = self.readme_path.read_text(encoding="utf-8").casefold()
+                self.assertIn("[other/public]", readme)
+                self.assertNotIn("old/repo", readme)
+                self.assertNotIn("new/project", readme)
 
     def test_incomplete_reviewed_metadata_preserves_existing_catalog(self):
         name = "previous/repo"
@@ -754,6 +789,60 @@ class UpdateReadmeTests(unittest.TestCase):
                 readme = self.readme_path.read_text(encoding="utf-8").casefold()
                 for text in ("old/repo", "new/project", "other/alias", "private project details"):
                     self.assertNotIn(text, readme)
+
+    def test_failed_categorized_lookup_keeps_cached_redirect_until_success(self):
+        self.seed_sources_path.write_text("https://github.com/old/repo\n", encoding="utf-8")
+        self.curated_path.write_text(json.dumps({
+            "Old/Repo": {"exclude_from": ["Test category"]},
+        }), encoding="utf-8")
+        current = repository("New/Project")
+        self.get.side_effect = [github_response(200, current), search_response(), search_response()]
+        self.assertEqual(update_readme.main(), 0)
+
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\n", encoding="utf-8"
+        )
+        stale = repository("OLD/Repo")
+        failures = [github_response(503, {})] * update_readme.GITHUB_MAX_ATTEMPTS
+        for stars in (600, 700):
+            current = current | {"stargazers_count": stars}
+            self.get.side_effect = failures + [search_response(stale, current), search_response()]
+            self.assertEqual(update_readme.main(), 0)
+            self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
+            cache = json.loads(self.data_path.read_bytes())
+            self.assertEqual(cache["old/repo"], current)
+            self.assertEqual(cache["New/Project"], current)
+
+        # A fresh response now points elsewhere, so the former target is eligible again.
+        self.get.side_effect = [
+            github_response(200, repository("Other/Project")),
+            search_response(stale, current), search_response(),
+        ]
+        self.assertEqual(update_readme.main(), 0)
+        history = json.loads(self.history_path.read_bytes())
+        self.assertEqual(list(history.values()), [{"New/Project": 700}])
+        self.assertNotIn("old/repo", json.loads(self.data_path.read_bytes()))
+
+    def test_failed_categorized_lookup_cannot_restore_a_private_cached_target(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\n", encoding="utf-8"
+        )
+        self.curated_path.write_text(json.dumps({
+            "New/Project": {"category": "Test category", "description": "Reviewed project."}
+        }), encoding="utf-8")
+        current = repository("New/Project")
+        cache = json.loads(self.existing_data) | {"Old/Repo": current, "New/Project": current}
+        self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+        private = repository("New/Project", visibility="private", private=True)
+        self.get.side_effect = [github_response(503, {})] * update_readme.GITHUB_MAX_ATTEMPTS + [
+            github_response(200, private), search_response(repository("OLD/Repo"), current),
+            search_response(),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        self.assertEqual(json.loads(self.data_path.read_bytes()), json.loads(self.existing_data))
+        self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
 
     def test_stale_search_cannot_restore_a_redirected_seed(self):
         self.seed_sources_path.write_text(

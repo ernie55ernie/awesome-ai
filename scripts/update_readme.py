@@ -316,11 +316,14 @@ def parse_push_time(pushed_at: object) -> dt.datetime | None:
 
 def validate_reviewed_record(repo: dict[str, Any], expected_name: str) -> None:
     """Distinguish an incomplete catalog record from a known ineligible project."""
-    if repo["full_name"].casefold() != expected_name.casefold():
-        raise GitHubRequestError(f"update the reviewed name to {repo['full_name']}")
     if repo.get("visibility") not in ("public", "private", "internal") or "private" not in repo:
         raise GitHubRequestError("missing or invalid repository visibility")
-    if not is_public_repo(repo) or repo.get("archived") is True:
+    # A nonpublic redirect needs cleanup, and its destination must stay out of diagnostics.
+    if not is_public_repo(repo):
+        return
+    if repo["full_name"].casefold() != expected_name.casefold():
+        raise GitHubRequestError(f"update the reviewed name to {repo['full_name']}")
+    if repo.get("archived") is True:
         return
 
     # catalog_record drops mistyped fields but preserves explicit nulls.
@@ -719,9 +722,10 @@ def update_repository_cache(
     updates: dict[str, dict[str, Any] | None],
     sources: list[tuple[str, str]],
 ) -> None:
-    """Apply case-folded updates, including removals (None), to records and URL-only aliases."""
+    """Apply case-folded updates, including removals (None), to records and active aliases."""
     if not updates:
         return
+    seed_names = {name.casefold(): name for name, _ in sources}
     url_only = {name.casefold(): name for name, category in sources if not category}
     aliases = {}
     for name, repo in list(local_data.items()):
@@ -733,10 +737,12 @@ def update_repository_cache(
         current = updates.get(key, updates.get(canonical))
         if current is None or name != current["full_name"]:
             del local_data[name]
-        if key in url_only and key not in updates:
-            aliases[key] = current
+        # A target refresh alone cannot invalidate a seed's cached redirect.
+        if key in seed_names and key not in updates and current is not None:
+            aliases[url_only.get(key, seed_names[key])] = current
 
-    for key, repo in (aliases | updates).items():
+    local_data.update(aliases)
+    for key, repo in updates.items():
         if repo is None:
             continue
         local_data[repo["full_name"]] = repo
@@ -804,12 +810,11 @@ def load_seed_candidates(
         updates[canonical] = None
     for alias, canonical in redirects.items():
         updates[alias] = updates[canonical]
-    # URL-only aliases can skip the lookup, even when their destination has since moved
-    # or gone private. Keep those names out of search results as well.
-    for name, category in sources:
+    # Skipped or failed lookups retain a known redirect unless a fresh record supersedes it.
+    for name, _ in sources:
         key = name.casefold()
         target = cached_targets.get(key, key)
-        if not category and key not in updates and target != key:
+        if key not in updates and target != key:
             redirects[key] = redirects.get(target, target)
     update_repository_cache(local_data, updates, sources)
     return seeds_by_category, redirects, nonpublic
