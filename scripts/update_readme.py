@@ -754,10 +754,15 @@ def update_repository_cache(
     """Apply case-folded updates (None removes a record) and prune inactive seed aliases."""
     seed_names = {name.casefold(): name for name, _ in sources}
     url_only = {name.casefold(): name for name, category in sources if not category}
+    missing_url_seeds = url_only.keys() - updates.keys() - {name.casefold() for name in local_data}
     aliases = {}
     for name, repo in list(local_data.items()):
         key = name.casefold()
         canonical = repo.get("full_name", name).casefold()
+        # Older caches could store the only copy of an active seed under a retired URL.
+        if canonical in missing_url_seeds:
+            local_data[repo["full_name"]] = repo
+            missing_url_seeds.remove(canonical)
         if key != canonical and key not in seed_names:
             del local_data[name]
             continue

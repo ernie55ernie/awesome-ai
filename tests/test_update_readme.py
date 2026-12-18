@@ -668,6 +668,33 @@ class UpdateReadmeTests(unittest.TestCase):
         cache = json.loads(self.data_path.read_bytes())
         self.assertEqual(cache["old/repo"], seed)
 
+    def test_url_only_seed_reuses_target_cached_only_under_removed_alias(self):
+        target = repository("New/Project")
+        self.data_path.write_text(json.dumps({"old/project": target}), encoding="utf-8")
+        self.seed_sources_path.write_text("https://github.com/new/project\n", encoding="utf-8")
+
+        with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
+            for _ in range(2):
+                self.assertEqual(update_readme.main(), 0)
+                self.assertEqual(json.loads(self.data_path.read_bytes()), {"New/Project": target})
+                self.assertEqual(json.loads(self.redirects_path.read_bytes()), {})
+
+        self.get.assert_not_called()
+
+    def test_legacy_alias_cannot_override_a_canonical_record_or_removal(self):
+        stale = repository("NEW/project")
+        current = repository("New/Project") | {"stargazers_count": 900}
+        canonical = {"New/Project": current}
+        for existing, updates, expected in (
+            (canonical, {}, canonical),
+            ({}, {"new/project": current}, canonical),
+            ({}, {"new/project": None}, {}),
+        ):
+            with self.subTest(existing=existing, updates=updates):
+                cache = {"old/project": stale} | existing
+                update_readme.update_repository_cache(cache, updates, [("new/project", "")])
+                self.assertEqual(cache, expected)
+
     def test_removed_url_only_alias_is_looked_up_again_when_readded(self):
         source = "https://github.com/old/repo\n"
         target = repository("New/Repo")
