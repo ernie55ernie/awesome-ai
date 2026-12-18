@@ -50,6 +50,7 @@ class UpdateReadmeTests(unittest.TestCase):
         self.data_path = root / "data" / "github_repos.json"
         self.seed_sources_path = root / "data" / "seed_sources.txt"
         self.curated_path = root / "data" / "curated.json"
+        self.redirects_path = root / "data" / "seed_redirects.json"
         self.history_path = root / "data" / "weekly_history.json"
         self.data_path.parent.mkdir()
         self.existing_readme = b"# Last good catalog\n\nKeep this on failures.\n"
@@ -77,6 +78,7 @@ class UpdateReadmeTests(unittest.TestCase):
     def assert_catalog_unchanged(self):
         self.assertEqual(self.readme_path.read_bytes(), self.existing_readme)
         self.assertEqual(self.data_path.read_bytes(), self.existing_data)
+        self.assertFalse(self.redirects_path.exists())
         self.assertFalse(self.history_path.exists())
 
     def test_editorial_decisions_survive_refreshes_and_keep_github_metadata_separate(self):
@@ -373,9 +375,10 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertEqual(cache, {repo["full_name"]: repo for repo in repos[1:]})
         self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
 
-    def test_failed_readme_replace_rolls_back_cache_and_history(self):
+    def test_failed_readme_replace_rolls_back_cache_redirects_and_history(self):
         replace = Path.replace
         staged = {}
+        old_redirects = b'{"old/repo": "previous/repo"}\n'
 
         def fail_readme(source, target):
             staged.setdefault(target, source)
@@ -389,17 +392,20 @@ class UpdateReadmeTests(unittest.TestCase):
                 staged.clear()
                 if previous is not None:
                     self.history_path.write_bytes(previous)
+                    self.redirects_path.write_bytes(old_redirects)
                 with patch.object(Path, "replace", fail_readme):
                     self.assertEqual(update_readme.main(), 1)
                 self.assertEqual(self.readme_path.read_bytes(), self.existing_readme)
                 self.assertEqual(self.data_path.read_bytes(), self.existing_data)
                 if previous is None:
                     self.assertFalse(self.history_path.exists())
+                    self.assertFalse(self.redirects_path.exists())
                 else:
                     self.assertEqual(self.history_path.read_bytes(), previous)
+                    self.assertEqual(self.redirects_path.read_bytes(), old_redirects)
                 self.assertTrue(staged[self.readme_path].is_relative_to(self.readme_path.parent))
                 self.assertFalse(staged[self.readme_path].is_relative_to(self.data_path.parent))
-                for target in (self.data_path, self.history_path):
+                for target in (self.data_path, self.redirects_path, self.history_path):
                     self.assertTrue(staged[target].is_relative_to(target.parent))
 
     def test_exhausted_search_preserves_catalog_after_a_success(self):
@@ -771,6 +777,7 @@ class UpdateReadmeTests(unittest.TestCase):
         private["description"] = "Private project details"
         for reviewed in (True, False):
             with self.subTest(reviewed=reviewed):
+                self.redirects_path.write_text('{"old/repo": "earlier/project"}', encoding="utf-8")
                 rules = {"new/project": {"category": "Test category", "description": "Pick."}}
                 self.curated_path.write_text(json.dumps(rules if reviewed else {}), encoding="utf-8")
                 cache = json.loads(self.existing_data) | {
@@ -785,6 +792,7 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assertEqual(update_readme.main(), 0)
 
                 self.assertEqual(json.loads(self.data_path.read_bytes()), json.loads(self.existing_data))
+                self.assertEqual(json.loads(self.redirects_path.read_bytes()), {})
                 self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
                 readme = self.readme_path.read_text(encoding="utf-8").casefold()
                 for text in ("old/repo", "new/project", "other/alias", "private project details"):
@@ -886,6 +894,79 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assertNotIn("### New to the list", weekly)
                 history["2026-06-15"] = {"New/Project": 500}
                 self.assertEqual(json.loads(self.history_path.read_bytes()), history)
+
+    def test_categorized_redirect_survives_failed_refresh_for_ranking_and_weekly_gain(self):
+        now = datetime(2026, 6, 15, tzinfo=timezone.utc)
+        self.seed_sources_path.write_text("https://github.com/old/repo | Excluded\n", encoding="utf-8")
+        self.curated_path.write_text(json.dumps({
+            "Old/Repo": {"exclude_from": ["Excluded"]},
+        }), encoding="utf-8")
+        history = {"2026-06-08": {"OLD/Repo": 450}}
+        self.history_path.write_text(json.dumps(history), encoding="utf-8")
+        categories = {"Excluded": ["first"], "Allowed": ["second"]}
+        current = repository("New/Repo") | {"pushed_at": now.isoformat()}
+        stale = repository("OLD/Repo") | {"pushed_at": now.isoformat(), "stargazers_count": 900}
+        fresh = current | {"stargazers_count": 600}
+        expected_cache = json.loads(self.existing_data) | {"New/Repo": current}
+
+        with patch.object(update_readme, "CATEGORIES", categories), patch.object(
+            update_readme.dt, "datetime", wraps=datetime
+        ) as clock:
+            clock.now.return_value = now
+            self.get.side_effect = [
+                github_response(200, current), search_response(), search_response(),
+            ]
+            self.assertEqual(update_readme.main(), 0)
+            self.assertEqual(json.loads(self.data_path.read_bytes()), expected_cache)
+            redirect = {"old/repo": "new/repo"}
+            self.assertEqual(json.loads(self.redirects_path.read_bytes()), redirect)
+
+            failures = [github_response(503, {})] * update_readme.GITHUB_MAX_ATTEMPTS
+            self.get.side_effect = failures + [
+                search_response(stale, fresh), search_response(stale, fresh),
+            ]
+            self.assertEqual(update_readme.main(), 0)
+            self.assertEqual(json.loads(self.redirects_path.read_bytes()), redirect)
+
+        readme = self.readme_path.read_text(encoding="utf-8")
+        weekly, catalog = readme.split("## Contents")
+        excluded, allowed = catalog.split("## Allowed\n")
+        self.assertNotIn("[New/Repo]", excluded)
+        self.assertEqual(allowed.count("[New/Repo]"), 1)
+        self.assertNotIn("old/repo", readme.casefold())
+        self.assertIn("| Allowed | 600 | +150 |", weekly)
+        self.assertNotIn("### New to the list", weekly)
+        history["2026-06-15"] = {"New/Repo": 600}
+        self.assertEqual(json.loads(self.history_path.read_bytes()), history)
+        expected_cache["New/Repo"] = fresh
+        self.assertEqual(json.loads(self.data_path.read_bytes()), expected_cache)
+
+    def test_saved_redirects_follow_successful_lookups_and_prune_removed_seeds(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\n", encoding="utf-8"
+        )
+        self.redirects_path.write_text(json.dumps({
+            "old/repo": "former/repo", "removed/seed": "other/project",
+        }), encoding="utf-8")
+        with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
+            for name, expected in (("New/Repo", {"old/repo": "new/repo"}), ("Old/Repo", {})):
+                self.get.return_value = github_response(200, repository(name))
+                self.assertEqual(update_readme.main(), 0)
+                self.assertEqual(json.loads(self.redirects_path.read_bytes()), expected)
+
+    def test_invalid_redirects_preserve_previous_publication(self):
+        for stored in (
+            '[]', '{"old/repo": null}', '{"old/repo": "OLD/Repo"}',
+            '{"old/repo": "a/b", "OLD/REPO": "b/c"}',
+        ):
+            with self.subTest(stored=stored):
+                self.redirects_path.write_text(stored, encoding="utf-8")
+                self.assertEqual(update_readme.main(), 1)
+                self.get.assert_not_called()
+                self.assertEqual(self.redirects_path.read_text(encoding="utf-8"), stored)
+                self.assertEqual(self.readme_path.read_bytes(), self.existing_readme)
+                self.assertEqual(self.data_path.read_bytes(), self.existing_data)
+                self.assertFalse(self.history_path.exists())
 
     def test_search_refresh_keeps_categorized_redirect_and_url_only_alias_in_sync(self):
         self.seed_sources_path.write_text(

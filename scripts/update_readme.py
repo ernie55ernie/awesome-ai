@@ -378,13 +378,51 @@ def load_local_data() -> dict[str, Any]:
     return {}
 
 
+def unique_json_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate JSON key: {key}")
+        fields[key] = value
+    return fields
+
+
+def load_seed_redirects() -> dict[str, str]:
+    """Read the last public destinations independently of cached repository records."""
+    path = DATA_DIR / "seed_redirects.json"
+    if not path.exists():
+        return {}
+    stored = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_json_fields)
+    if not isinstance(stored, dict):
+        raise ValueError(f"Expected a mapping of seed names to destinations in {path}")
+    redirects = {}
+    for name, target in stored.items():
+        if (
+            not REPO_NAME.fullmatch(name)
+            or not isinstance(target, str)
+            or not REPO_NAME.fullmatch(target)
+        ):
+            raise ValueError(f"Invalid repository name in {path}")
+        key, destination = name.casefold(), target.casefold()
+        if key == destination or key in redirects:
+            raise ValueError(f"Invalid or duplicate redirect in {path}")
+        redirects[key] = destination
+    return redirects
+
+
 def publish_catalog(
-    cache: dict[str, Any], history: dict[str, dict[str, int]], readme: str
+    cache: dict[str, Any],
+    history: dict[str, dict[str, int]],
+    readme: str,
+    seed_redirects: dict[str, str],
 ) -> None:
     """Stage on each destination filesystem and undo completed replacements on failure."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     outputs = {
         DATA_PATH: json.dumps(cache, indent=2),
+        DATA_DIR / "seed_redirects.json": json.dumps(
+            seed_redirects, sort_keys=True, indent=2
+        ) + "\n",
         DATA_DIR / "weekly_history.json": json.dumps(
             history, ensure_ascii=False, sort_keys=True, indent=2
         ) + "\n",
@@ -412,15 +450,6 @@ def publish_catalog(
             rollback.pop_all()
 
 
-def unique_curation_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    fields = {}
-    for key, value in pairs:
-        if key in fields:
-            raise ValueError(f"Duplicate key in curated.json: {key}")
-        fields[key] = value
-    return fields
-
-
 def is_license_url(name: str, url: object) -> bool:
     if not isinstance(url, str) or any(part in {".", ".."} for part in url.split("/")):
         return False
@@ -435,7 +464,7 @@ def load_curation() -> dict[str, dict[str, Any]]:
     path = DATA_DIR / "curated.json"
     if not path.exists():
         return {}
-    records = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_curation_fields)
+    records = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_json_fields)
     if not isinstance(records, dict):
         raise ValueError(f"{path} must map repository names to editorial decisions")
 
@@ -765,6 +794,8 @@ def load_seed_candidates(
         name.casefold(): repo.get("full_name", name).casefold() for name, repo in local_data.items()
     }
     cached_names = set(cached_targets).union(cached_targets.values())
+    # Add fallback destinations after deciding which names have actual cached records.
+    cached_targets.update(load_seed_redirects())
 
     seeds_by_category: dict[str, list[dict[str, Any]]] = {}
     fetched: dict[str, dict[str, Any] | None] = {}
@@ -874,8 +905,13 @@ def main() -> int:
     update_repository_cache(local_data, search_updates, sources)
     weekly = weekly_discovery(categories_data, history, today, redirects)
     md_content = generate_markdown(categories_data, today=today, weekly=weekly)
+    # Nonpublic destinations are used only to suppress stale results during this run.
+    public_redirects = {
+        name: target for name, target in redirects.items()
+        if name not in nonpublic and target not in nonpublic
+    }
     try:
-        publish_catalog(local_data, history, md_content)
+        publish_catalog(local_data, history, md_content, public_redirects)
     except OSError as exc:
         print(f"Could not publish catalog: {exc}", file=sys.stderr)
         return 1
