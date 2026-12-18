@@ -751,15 +751,16 @@ def update_repository_cache(
     updates: dict[str, dict[str, Any] | None],
     sources: list[tuple[str, str]],
 ) -> None:
-    """Apply case-folded updates, including removals (None), to records and active aliases."""
-    if not updates:
-        return
+    """Apply case-folded updates (None removes a record) and prune inactive seed aliases."""
     seed_names = {name.casefold(): name for name, _ in sources}
     url_only = {name.casefold(): name for name, category in sources if not category}
     aliases = {}
     for name, repo in list(local_data.items()):
         key = name.casefold()
-        canonical = repo.get("full_name", "").casefold()
+        canonical = repo.get("full_name", name).casefold()
+        if key != canonical and key not in seed_names:
+            del local_data[name]
+            continue
         if key not in updates and canonical not in updates:
             continue
         # A direct lookup of an alias takes precedence over its previous destination.

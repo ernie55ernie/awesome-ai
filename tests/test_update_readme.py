@@ -668,6 +668,33 @@ class UpdateReadmeTests(unittest.TestCase):
         cache = json.loads(self.data_path.read_bytes())
         self.assertEqual(cache["old/repo"], seed)
 
+    def test_removed_url_only_alias_is_looked_up_again_when_readded(self):
+        source = "https://github.com/old/repo\n"
+        target = repository("New/Repo")
+        standalone = repository("Old/Repo")
+        retained = json.loads(self.existing_data) | {"New/Repo": target}
+        self.get.side_effect = [github_response(200, target), github_response(200, standalone)]
+
+        with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
+            self.seed_sources_path.write_text(source, encoding="utf-8")
+            self.assertEqual(update_readme.main(), 0)
+            self.assertEqual(json.loads(self.data_path.read_bytes()), retained | {"old/repo": target})
+            self.assertEqual(json.loads(self.redirects_path.read_bytes()), {"old/repo": "new/repo"})
+
+            self.seed_sources_path.write_text("", encoding="utf-8")
+            self.assertEqual(update_readme.main(), 0)
+            self.get.assert_called_once()
+            self.assertEqual(json.loads(self.redirects_path.read_bytes()), {})
+            self.assertEqual(json.loads(self.data_path.read_bytes()), retained)
+
+            self.seed_sources_path.write_text(source, encoding="utf-8")
+            self.assertEqual(update_readme.main(), 0)
+
+        url = f"{update_readme.GITHUB_API}/repos/old/repo"
+        self.assertEqual([call.args[0] for call in self.get.call_args_list], [url, url])
+        self.assertEqual(json.loads(self.data_path.read_bytes()), retained | {"Old/Repo": standalone})
+        self.assertEqual(json.loads(self.redirects_path.read_bytes()), {})
+
     def test_redirected_url_only_seed_tracks_reviewed_visibility_and_metadata(self):
         self.seed_sources_path.write_text("https://github.com/old/repo\n", encoding="utf-8")
         self.curated_path.write_text(json.dumps({
