@@ -785,6 +785,24 @@ def update_repository_cache(
             local_data[url_only[key]] = repo
 
 
+def resolve_seed_redirects(links: dict[str, str]) -> dict[str, str]:
+    """Resolve every alias to its final name, omitting paths that enter a cycle."""
+    resolved: dict[str, str | None] = {}
+    for start in links:
+        name = start
+        path = []
+        while name in links and name not in resolved:
+            # Revisiting an unfinished path gives it no usable destination.
+            resolved[name] = None
+            path.append(name)
+            name = links[name]
+        target = resolved.get(name, name)
+        for alias in path:
+            resolved[alias] = target
+    # Keep weekly comparisons deterministic if several old names share a destination.
+    return {alias: target for alias, target in sorted(resolved.items()) if target is not None}
+
+
 def load_seed_candidates(
     local_data: dict[str, Any],
     rules: dict[str, dict[str, Any]],
@@ -796,17 +814,22 @@ def load_seed_candidates(
     }
     if sources is None:
         sources = read_seed_sources()
-    cached_targets = {
-        name.casefold(): repo.get("full_name", name).casefold() for name, repo in local_data.items()
-    }
-    cached_names = set(cached_targets).union(cached_targets.values())
-    # Add fallback destinations after deciding which names have actual cached records.
-    cached_targets.update(load_seed_redirects())
+    cached_targets = {}
+    cached_records = {}
+    for name, repo in local_data.items():
+        key = name.casefold()
+        target = repo.get("full_name", name).casefold()
+        cached_targets[key] = target
+        # Prefer a canonical record over an older copy stored under an alias.
+        if key == target or target not in cached_records:
+            cached_records[target] = repo
+    cached_names = cached_targets.keys() | cached_records.keys()
+    fallback_targets = cached_targets | load_seed_redirects()
 
     seeds_by_category: dict[str, list[dict[str, Any]]] = {}
     fetched: dict[str, dict[str, Any] | None] = {}
     updates: dict[str, dict[str, Any] | None] = dict.fromkeys(reviewed_categories)
-    redirects: dict[str, str] = {}
+    fresh_redirects: dict[str, str] = {}
     nonpublic: set[str] = set()
     for full_name, category in [*sources, *reviewed_categories.items()]:
         seed_key = full_name.casefold()
@@ -829,7 +852,7 @@ def load_seed_candidates(
             canonical = repo["full_name"].casefold()
             cached_names.update((seed_key, canonical))
             if canonical != seed_key:
-                redirects[seed_key] = canonical
+                fresh_redirects[seed_key] = canonical
                 if canonical in reviewed_categories:
                     continue
             if not is_public_repo(repo):
@@ -845,14 +868,25 @@ def load_seed_candidates(
     # Remove nonpublic destinations and their aliases regardless of lookup order.
     for canonical in nonpublic:
         updates[canonical] = None
-    for alias, canonical in redirects.items():
-        updates[alias] = updates[canonical]
-    # Skipped or failed lookups retain a known redirect unless a fresh record supersedes it.
+    # Collect all active links before resolving them, regardless of seed order.
+    links = fresh_redirects.copy()
     for name, _ in sources:
         key = name.casefold()
-        target = cached_targets.get(key, key)
+        target = fallback_targets.get(key, key)
         if key not in updates and target != key:
-            redirects[key] = redirects.get(target, target)
+            links.setdefault(key, target)
+
+    redirects = resolve_seed_redirects(links)
+    for alias in links:
+        target = redirects.get(alias)
+        if target is None or target in nonpublic:
+            # Evict ambiguous aliases so a later refresh can look them up again.
+            updates[alias] = None
+        elif alias in fresh_redirects:
+            updates[alias] = updates[target]
+        elif alias in cached_targets and cached_targets[alias] != target:
+            # Replace legacy copies of intermediate repositories with the final record.
+            updates[alias] = updates.get(target, cached_records.get(target))
     update_repository_cache(local_data, updates, sources)
     return seeds_by_category, redirects, nonpublic
 
