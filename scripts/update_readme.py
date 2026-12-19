@@ -11,24 +11,25 @@ copy api_keys.template.json to api_keys.json at the repository root and
 replace the GITHUB_TOKEN placeholder in the copy. A nonempty environment
 value takes precedence. Git ignores the local api_keys.json file.
 
-The script searches GitHub repositories, filters candidates, groups them
-into AI-related categories, and rewrites README.md.
+The script combines GitHub searches with reviewed entries, ranks the
+catalog, and updates README.md and the weekly discovery history.
 """
 
 from __future__ import annotations
 
-import argparse
 import datetime as dt
-import html
 import json
 import os
-import sys
-import time
 import re
+import shutil
+import sys
+import tempfile
+import textwrap
+import time
+from contextlib import ExitStack
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import requests
 
@@ -90,18 +91,18 @@ CATEGORIES: dict[str, list[str]] = {
         'model deployment stars:>500 fork:false archived:false',
     ],
     "Datasets & Training Data": [
-        'machine learning dataset stars:>500 fork:false archived:false',
+        'topic:dataset topic:large-language-models stars:>100 fork:false archived:false',
     ],
     "Reinforcement Learning": [
         'reinforcement learning stars:>500 fork:false archived:false',
     ],
     "Machine Learning Frameworks": [
-        'machine learning framework stars:>1000 fork:false archived:false',
-        'deep learning library stars:>1000 fork:false archived:false',
+        '"machine learning framework" in:description stars:>1000 fork:false archived:false',
+        '"deep learning framework" in:description stars:>1000 fork:false archived:false',
     ],
     "Ethics, Safety & Alignment": [
-        'ai alignment stars:>100 fork:false archived:false',
-        'ai safety stars:>100 fork:false archived:false',
+        'topic:ai-alignment stars:>100 fork:false archived:false',
+        'topic:ai-safety stars:>100 fork:false archived:false',
     ],
     "Edge AI & Quantization": [
         'model quantization stars:>100 fork:false archived:false',
@@ -118,9 +119,23 @@ NEGATIVE_KEYWORDS = {
 
 CATEGORY_LIMIT = 10
 QUERY_RESULT_LIMIT = 10
+WEEKLY_LIMIT = 5
+WEEKLY_DAYS = 7
+MAX_BASELINE_AGE = 9
 MIN_STARS = 100
 ACTIVITY_WINDOW_DAYS = 365
 UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
+REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+
+# Topic matches alone can refer to unrelated uses of "alignment" or "data".
+CATEGORY_SIGNALS = {
+    "Ethics, Safety & Alignment": re.compile(
+        r"\b(?:ai safety|ai alignment|align(?:ing)? (?:language )?models|"
+        r"red[- ]team(?:ing)?|guardrails?|auditing|governance|safety[- ]net|"
+        r"prompt injection|jailbreaks?|fairness|interpretability|trustworthiness)\b", re.I
+    ),
+    "Datasets & Training Data": re.compile(r"\b(?:datasets?|corpus|corpora|training data)\b", re.I),
+}
 
 CATALOG_FIELD_TYPES = {
     "full_name": (str,),
@@ -203,11 +218,13 @@ def parse_github_response(response: requests.Response, *, search: bool) -> dict[
         if payload.get("incomplete_results") is not False:
             raise GitHubRequestError("search did not return complete results")
         items = payload.get("items")
-        if not isinstance(items, list) or not all(
-            isinstance(item, dict) and isinstance(item.get("full_name"), str) and item["full_name"]
-            for item in items
-        ):
-            raise GitHubRequestError("invalid repository search items")
+        if not isinstance(items, list):
+            raise GitHubRequestError("invalid repository search results")
+    else:
+        items = [payload]
+    for item in items:
+        if not isinstance(item, dict) or not REPO_NAME.fullmatch(str(item.get("full_name", ""))):
+            raise GitHubRequestError("missing or invalid repository name")
     return payload
 
 
@@ -275,6 +292,8 @@ def catalog_record(repo: dict[str, Any]) -> dict[str, Any]:
         for field, allowed_types in CATALOG_FIELD_TYPES.items()
         if field in repo and type(repo[field]) in allowed_types
     }
+    if "full_name" in record:
+        record["html_url"] = f"https://github.com/{record['full_name']}"
     license_info = repo.get("license")
     if isinstance(license_info, dict):
         spdx_id = license_info.get("spdx_id")
@@ -285,15 +304,58 @@ def catalog_record(repo: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def fetch_github_repo_info(owner: str, name: str) -> dict[str, Any] | None:
+def parse_push_time(pushed_at: object) -> dt.datetime | None:
+    if not isinstance(pushed_at, str):
+        return None
     try:
-        repo = github_get(f"/repos/{owner}/{name}")
+        last_push = dt.datetime.fromisoformat(pushed_at.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return last_push if last_push.tzinfo is not None else None
+
+
+def validate_reviewed_record(repo: dict[str, Any], expected_name: str) -> None:
+    """Distinguish an incomplete catalog record from a known ineligible project."""
+    if repo.get("visibility") not in ("public", "private", "internal") or "private" not in repo:
+        raise GitHubRequestError("missing or invalid repository visibility")
+    # A nonpublic redirect needs cleanup, and its destination must stay out of diagnostics.
+    if not is_public_repo(repo):
+        return
+    if repo["full_name"].casefold() != expected_name.casefold():
+        raise GitHubRequestError(f"update the reviewed name to {repo['full_name']}")
+    if repo.get("archived") is True:
+        return
+
+    # catalog_record drops mistyped fields but preserves explicit nulls.
+    for field in ("archived", "name", "stargazers_count", "pushed_at", "license"):
+        if field not in repo:
+            raise GitHubRequestError(f"missing or invalid {field}")
+    if repo["name"].casefold() != expected_name.rsplit("/", 1)[-1].casefold():
+        raise GitHubRequestError("inconsistent repository name")
+    if repo["stargazers_count"] < 0:
+        raise GitHubRequestError("negative stargazers_count")
+    if repo["pushed_at"] is not None and parse_push_time(repo["pushed_at"]) is None:
+        raise GitHubRequestError("invalid pushed_at")
+
+
+def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> dict[str, Any] | None:
+    """Return a public record, the resolved name for a nonpublic repo, or None on failure."""
+    try:
+        repo = catalog_record(github_get(f"/repos/{owner}/{name}"))
+        if reviewed:
+            validate_reviewed_record(repo, f"{owner}/{name}")
     except GitHubRateLimitError:
         raise
     except GitHubRequestError as exc:
+        if reviewed:
+            raise GitHubRequestError(f"Could not refresh reviewed project {owner}/{name}: {exc}") from exc
         print(f"Skipping seed {owner}/{name} ({exc}).", file=sys.stderr)
         return None
-    return catalog_record(repo) if is_public_repo(repo) else None
+    if is_public_repo(repo):
+        return repo
+    if repo.get("private") is True or repo.get("visibility") in ("private", "internal"):
+        return {"full_name": repo["full_name"]}
+    return None
 
 
 def search_github(query: str, limit: int = QUERY_RESULT_LIMIT) -> list[dict[str, Any]]:
@@ -315,10 +377,125 @@ def load_local_data() -> dict[str, Any]:
             }
     return {}
 
-def save_local_data(data: dict[str, Any]) -> None:
+
+def unique_json_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Duplicate JSON key: {key}")
+        fields[key] = value
+    return fields
+
+
+def load_seed_redirects() -> dict[str, str]:
+    """Read the last public destinations independently of cached repository records."""
+    path = DATA_DIR / "seed_redirects.json"
+    if not path.exists():
+        return {}
+    stored = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_json_fields)
+    if not isinstance(stored, dict):
+        raise ValueError(f"Expected a mapping of seed names to destinations in {path}")
+    redirects = {}
+    for name, target in stored.items():
+        if (
+            not REPO_NAME.fullmatch(name)
+            or not isinstance(target, str)
+            or not REPO_NAME.fullmatch(target)
+        ):
+            raise ValueError(f"Invalid repository name in {path}")
+        key, destination = name.casefold(), target.casefold()
+        if key == destination or key in redirects:
+            raise ValueError(f"Invalid or duplicate redirect in {path}")
+        redirects[key] = destination
+    return redirects
+
+
+def publish_catalog(
+    cache: dict[str, Any],
+    history: dict[str, dict[str, int]],
+    readme: str,
+    seed_redirects: dict[str, str],
+) -> None:
+    """Stage on each destination filesystem and undo completed replacements on failure."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with open(DATA_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    outputs = {
+        DATA_PATH: json.dumps(cache, indent=2),
+        DATA_DIR / "seed_redirects.json": json.dumps(
+            seed_redirects, sort_keys=True, indent=2
+        ) + "\n",
+        DATA_DIR / "weekly_history.json": json.dumps(
+            history, ensure_ascii=False, sort_keys=True, indent=2
+        ) + "\n",
+        README_PATH: readme,
+    }
+    with ExitStack() as cleanup:
+        staged = []
+        for path, contents in outputs.items():
+            directory = Path(cleanup.enter_context(tempfile.TemporaryDirectory(dir=path.parent)))
+            pending = directory / path.name
+            pending.write_text(contents, encoding="utf-8")
+            backup = None
+            if path.exists() or path.is_symlink():
+                backup = directory / "previous"
+                shutil.copy2(path, backup, follow_symlinks=False)
+            staged.append((path, pending, backup))
+
+        with ExitStack() as rollback:
+            for path, pending, backup in staged:
+                pending.replace(path)
+                if backup is None:
+                    rollback.callback(path.unlink, missing_ok=True)
+                else:
+                    rollback.callback(backup.replace, path)
+            rollback.pop_all()
+
+
+def is_license_url(name: str, url: object) -> bool:
+    if not isinstance(url, str) or any(part in {".", ".."} for part in url.split("/")):
+        return False
+    # A GitHub blob link needs both a ref and a file in the reviewed repository.
+    prefix = f"https://github.com/{name}/blob/"
+    if not url.lower().startswith(prefix.lower()):
+        return False
+    return re.fullmatch(r"[\w.-]+(?:/[\w.-]+)+", url[len(prefix):]) is not None
+
+
+def load_curation() -> dict[str, dict[str, Any]]:
+    path = DATA_DIR / "curated.json"
+    if not path.exists():
+        return {}
+    records = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_json_fields)
+    if not isinstance(records, dict):
+        raise ValueError(f"{path} must map repository names to editorial decisions")
+
+    rules = {}
+    for name, rule in records.items():
+        key = name.casefold()
+        if not REPO_NAME.fullmatch(name) or key in rules or not isinstance(rule, dict):
+            raise ValueError(f"Invalid or duplicate repository in {path}: {name}")
+        if "exclude_from" in rule:
+            categories = rule["exclude_from"]
+            if (
+                set(rule) != {"exclude_from"}
+                or not isinstance(categories, list)
+                or not categories
+                or any(not isinstance(cat, str) or cat not in CATEGORIES for cat in categories)
+            ):
+                raise ValueError(f"Invalid category exclusion for {name}")
+        else:
+            if (
+                rule.keys() - {"category", "description", "license_url"}
+                or not isinstance(rule.get("category"), str)
+                or rule["category"] not in CATEGORIES
+                or not isinstance(rule.get("description"), str)
+                or not rule["description"].strip()
+            ):
+                raise ValueError(f"Expected a category and description for {name}")
+            if "license_url" in rule and not is_license_url(name, rule["license_url"]):
+                raise ValueError(f"Expected a link to the license in {name}")
+        rules[key] = rule
+    return rules
+
 
 def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) -> bool:
     if not repo_info or repo_info.get("archived") is not False:
@@ -331,32 +508,176 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
         if kw in desc or kw in name:
             return False
 
-    pushed_at = repo_info.get("pushed_at")
-    if not isinstance(pushed_at, str):
-        return False
-    try:
-        last_push = dt.datetime.fromisoformat(pushed_at.replace("Z", "+00:00"))
-    except ValueError:
-        return False
-    if last_push.tzinfo is None or last_push < activity_cutoff:
+    last_push = parse_push_time(repo_info.get("pushed_at"))
+    if last_push is None or last_push < activity_cutoff:
         return False
 
     license_info = repo_info.get("license")
     license_id = license_info.get("spdx_id") if isinstance(license_info, dict) else None
-    return isinstance(license_id, str) and license_id.strip().upper() not in UNVERIFIED_LICENSE_IDS
+    return bool(repo_info.get("license_url")) or (
+        isinstance(license_id, str) and license_id.strip().upper() not in UNVERIFIED_LICENSE_IDS
+    )
 
-def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
+
+def rank_category(
+    category: str,
+    repos: list[dict[str, Any]],
+    rules: dict[str, dict[str, Any]],
+    activity_cutoff: dt.datetime,
+    redirects: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    redirects = redirects or {}
+    excluded = {
+        redirects.get(key, key)
+        for key, rule in rules.items()
+        if category in rule.get("exclude_from", ())
+    }
+    candidates = {}
+    signal = CATEGORY_SIGNALS.get(category)
+    for repo in repos:
+        name = repo.get("full_name", "")
+        key = name.casefold()
+        rule = rules.get(key, {})
+        if not REPO_NAME.fullmatch(name) or redirects.get(key, key) in excluded:
+            continue
+        if "category" in rule:
+            if rule["category"] != category:
+                continue
+            # Editorial fields belong to the published entry, never the GitHub cache.
+            repo = repo | rule
+        elif signal and not signal.search(repo.get("description") or ""):
+            continue
+        if is_valid_repo(repo, activity_cutoff=activity_cutoff):
+            candidates.setdefault(key, repo)
+
+    return sorted(
+        candidates.values(),
+        key=lambda repo: (
+            "category" not in repo,
+            -repo["stargazers_count"],
+            repo["full_name"].casefold(),
+        ),
+    )[:CATEGORY_LIMIT]
+
+
+def load_history(path: Path, today: dt.date) -> dict[str, dict[str, int]]:
+    if not path.exists():
+        return {}
+    history = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(history, dict):
+        raise ValueError(f"Expected dated snapshots in {path}")
+    recent = {}
+    for day, snapshot in history.items():
+        date = dt.date.fromisoformat(day)
+        if date.isoformat() != day or date > today or not isinstance(snapshot, dict):
+            raise ValueError(f"Invalid snapshot for {day}")
+        if (today - date).days > MAX_BASELINE_AGE:
+            continue
+        for name, count in snapshot.items():
+            if not REPO_NAME.fullmatch(name) or type(count) is not int or count < 0:
+                raise ValueError(f"Invalid star count or repository for {day}: {name}")
+        recent[day] = snapshot
+    return recent
+
+
+def weekly_discovery(
+    categories_data: dict[str, list[dict[str, Any]]],
+    history: dict[str, dict[str, int]],
+    today: dt.date,
+    redirects: dict[str, str] | None = None,
+) -> list[str]:
+    """Record only published projects, counting cross-listed repositories once."""
+    projects = {}
+    for category, repos in categories_data.items():
+        for repo in repos:
+            projects.setdefault(repo["full_name"].casefold(), (category, repo))
+    history[today.isoformat()] = {
+        repo["full_name"]: repo["stargazers_count"] for _, repo in projects.values()
+    }
+    target = (today - dt.timedelta(days=WEEKLY_DAYS)).isoformat()
+    baseline = max((day for day in history if day <= target and history[day]), default=None)
+    if not baseline or not projects:
+        return []
+
+    previous = {name.casefold(): count for name, count in history[baseline].items()}
+    # Match known moves without rewriting history. Prefer a count under the current name.
+    for old, current in (redirects or {}).items():
+        if old in previous:
+            previous.setdefault(current, previous[old])
+    gains = []
+    additions = []
+    for key, (_, repo) in projects.items():
+        if key not in previous:
+            additions.append(repo)
+        else:
+            gain = repo["stargazers_count"] - previous[key]
+            if gain > 0:
+                gains.append((gain, key))
+
+    days = (today - dt.date.fromisoformat(baseline)).days
+    lines = [
+        "## Weekly discovery",
+        "",
+        f"Comparing {baseline} and {today} (UTC). "
+        f"{len(projects) - len(additions)} projects appeared on both lists.",
+        "",
+    ]
+    if gains:
+        lines.extend([
+            "### Biggest star gains",
+            "",
+            f"| Project | Category | Stars | {days}-day gain |",
+            "| --- | --- | ---: | ---: |",
+        ])
+        gains.sort(key=lambda pair: (-pair[0], pair[1]))
+        for gain, key in gains[:WEEKLY_LIMIT]:
+            category, repo = projects[key]
+            lines.append(
+                f"| [{repo['full_name']}]({repo['html_url']}) | {category} "
+                f"| {repo['stargazers_count']:,} | +{gain:,} |"
+            )
+        lines.append("")
+    if additions:
+        # Surface smaller projects among the newly listed or returning entries.
+        additions.sort(key=lambda repo: (repo["stargazers_count"], repo["full_name"].casefold()))
+        lines.extend([
+            "### New to the list",
+            "",
+            f"Showing {min(WEEKLY_LIMIT, len(additions))} of {len(additions)} new or returning "
+            f"projects since {baseline}, starting with the fewest stars.",
+            "",
+            "| Project | What it does | Stars |",
+            "| --- | --- | ---: |",
+        ])
+        for repo in additions[:WEEKLY_LIMIT]:
+            summary = textwrap.shorten(repo.get("description") or "No description", 150, placeholder="…")
+            summary = summary.replace("|", r"\|")
+            lines.append(
+                f"| [{repo['full_name']}]({repo['html_url']}) | {summary} | {repo['stargazers_count']:,} |"
+            )
+        lines.append("")
+    if not gains and not additions:
+        lines.extend(["No positive star gains or new entries in this period.", ""])
+    return lines
+
+
+def generate_markdown(
+    categories_data: dict[str, list[dict[str, Any]]],
+    *,
+    today: dt.date | None = None,
+    weekly: list[str] | None = None,
+) -> str:
     """Render each category in its supplied ranking order."""
-    tz = dt.timezone.utc
-    today = dt.datetime.now(tz).strftime('%Y-%m-%d')
-    
+    today = today or dt.datetime.now(dt.timezone.utc).date()
     md = [
         "# Awesome AI",
         "",
-        "A curated list of advanced Artificial Intelligence research, frameworks, and datasets.",
+        "Find AI tools, frameworks and datasets by task. The catalog updates daily with "
+        "reviewed picks and GitHub search results.",
         "",
         f"> Last Updated: {today} (UTC)",
         "",
+        *(weekly or []),
         "## Contents",
         ""
     ]
@@ -385,21 +706,28 @@ def generate_markdown(categories_data: dict[str, list[dict[str, Any]]]) -> str:
             
             license_info = repo.get("license")
             lic = license_info.get("spdx_id") if license_info else "N/A"
+            if "license_url" in repo:
+                lic = f"[terms]({repo['license_url']})"
             
-            md.append(f"- [{name}]({url}) — {desc} `{lang}` · ⭐ {stars:,} · forks {forks:,} · updated {pushed_at} · license {lic}")
+            reviewed = " · **Reviewed**" if "category" in repo else ""
+            md.append(
+                f"- [{name}]({url}) — {desc} `{lang}` · ⭐ {stars:,} · forks {forks:,} "
+                f"· updated {pushed_at} · license {lic}{reviewed}"
+            )
         md.append("")
         
     md.append("---")
-    md.append("*This repository is automatically updated daily via GitHub Actions.*")
+    md.append("[How projects are selected and how to suggest corrections](CURATION_PROMPT.md)")
+    md.append("")
+    md.append("Licenses refer to the repositories. Models and datasets may have separate terms.")
     
-    return "\n".join(md)
+    return "\n".join(md) + "\n"
 
-def load_seed_candidates(local_data: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    seeds_by_category: dict[str, list[dict[str, Any]]] = {}
+
+def read_seed_sources() -> list[tuple[str, str]]:
+    sources = []
     if not SEED_SOURCES_PATH.exists():
-        return seeds_by_category
-
-    fetched: dict[str, dict[str, Any] | None] = {}
+        return sources
     for line in SEED_SOURCES_PATH.read_text(encoding="utf-8").splitlines():
         source, separator, category = line.partition("|")
         if source.lstrip().startswith("#"):
@@ -414,42 +742,175 @@ def load_seed_candidates(local_data: dict[str, Any]) -> dict[str, list[dict[str,
         if separator and category not in CATEGORIES:
             print(f"Skipping seed {full_name} with unknown category {category!r}.", file=sys.stderr)
             continue
-        if not category and full_name in local_data:
+        sources.append((full_name, category))
+    return sources
+
+
+def update_repository_cache(
+    local_data: dict[str, Any],
+    updates: dict[str, dict[str, Any] | None],
+    sources: list[tuple[str, str]],
+) -> None:
+    """Apply case-folded updates (None removes a record) and prune inactive seed aliases."""
+    seed_names = {name.casefold(): name for name, _ in sources}
+    url_only = {name.casefold(): name for name, category in sources if not category}
+    missing_url_seeds = url_only.keys() - updates.keys() - {name.casefold() for name in local_data}
+    aliases = {}
+    for name, repo in list(local_data.items()):
+        key = name.casefold()
+        canonical = repo.get("full_name", name).casefold()
+        # Older caches could store the only copy of an active seed under a retired URL.
+        if canonical in missing_url_seeds:
+            local_data[repo["full_name"]] = repo
+            missing_url_seeds.remove(canonical)
+        if key != canonical and key not in seed_names:
+            del local_data[name]
+            continue
+        if key not in updates and canonical not in updates:
+            continue
+        # A direct lookup of an alias takes precedence over its previous destination.
+        current = updates.get(key, updates.get(canonical))
+        if current is None or name != current["full_name"]:
+            del local_data[name]
+        # A target refresh alone cannot invalidate a seed's cached redirect.
+        if key in seed_names and key not in updates and current is not None:
+            aliases[url_only.get(key, seed_names[key])] = current
+
+    local_data.update(aliases)
+    for key, repo in updates.items():
+        if repo is None:
+            continue
+        local_data[repo["full_name"]] = repo
+        if key in url_only and key != repo["full_name"].casefold():
+            local_data[url_only[key]] = repo
+
+
+def resolve_seed_redirects(links: dict[str, str]) -> dict[str, str]:
+    """Resolve every alias to its final name, omitting paths that enter a cycle."""
+    resolved: dict[str, str | None] = {}
+    for start in links:
+        name = start
+        path = []
+        while name in links and name not in resolved:
+            # Revisiting an unfinished path gives it no usable destination.
+            resolved[name] = None
+            path.append(name)
+            name = links[name]
+        target = resolved.get(name, name)
+        for alias in path:
+            resolved[alias] = target
+    # Keep weekly comparisons deterministic if several old names share a destination.
+    return {alias: target for alias, target in sorted(resolved.items()) if target is not None}
+
+
+def load_seed_candidates(
+    local_data: dict[str, Any],
+    rules: dict[str, dict[str, Any]],
+    sources: list[tuple[str, str]] | None = None,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str], set[str]]:
+    """Return category candidates, known redirects and nonpublic repository names."""
+    reviewed_categories = {
+        key: rule["category"] for key, rule in rules.items() if "category" in rule
+    }
+    if sources is None:
+        sources = read_seed_sources()
+    cached_targets = {}
+    cached_records = {}
+    for name, repo in local_data.items():
+        key = name.casefold()
+        target = repo.get("full_name", name).casefold()
+        cached_targets[key] = target
+        # Prefer a canonical record over an older copy stored under an alias.
+        if key == target or target not in cached_records:
+            cached_records[target] = repo
+    cached_names = cached_targets.keys() | cached_records.keys()
+    fallback_targets = cached_targets | load_seed_redirects()
+
+    seeds_by_category: dict[str, list[dict[str, Any]]] = {}
+    fetched: dict[str, dict[str, Any] | None] = {}
+    updates: dict[str, dict[str, Any] | None] = dict.fromkeys(reviewed_categories)
+    fresh_redirects: dict[str, str] = {}
+    nonpublic: set[str] = set()
+    for full_name, category in [*sources, *reviewed_categories.items()]:
+        seed_key = full_name.casefold()
+        if not category and seed_key in cached_names:
             continue
 
-        seed_key = full_name.casefold()
         if seed_key not in fetched:
             print(f"Fetching seed repo: {full_name}")
+            owner, name = full_name.split("/")
             try:
-                fetched[seed_key] = fetch_github_repo_info(owner, name)
+                fetched[seed_key] = fetch_github_repo_info(
+                    owner, name, reviewed=seed_key in reviewed_categories
+                )
             except GitHubRateLimitError as exc:
                 raise GitHubRateLimitError(f"{full_name} ({exc})") from exc
             time.sleep(1)
 
         repo = fetched[seed_key]
         if repo:
-            local_data[full_name] = repo
+            canonical = repo["full_name"].casefold()
+            cached_names.update((seed_key, canonical))
+            if canonical != seed_key:
+                fresh_redirects[seed_key] = canonical
+                if canonical in reviewed_categories:
+                    continue
+            if not is_public_repo(repo):
+                nonpublic.add(canonical)
+                continue
             if category:
+                updates[canonical] = repo
                 seeds_by_category.setdefault(category, []).append(repo)
+            else:
+                # A cache-only alias must not overwrite a categorized lookup.
+                updates.setdefault(canonical, repo)
 
-    return seeds_by_category
+    # Remove nonpublic destinations and their aliases regardless of lookup order.
+    for canonical in nonpublic:
+        updates[canonical] = None
+    # Collect all active links before resolving them, regardless of seed order.
+    links = fresh_redirects.copy()
+    for name, _ in sources:
+        key = name.casefold()
+        target = fallback_targets.get(key, key)
+        if key not in updates and target != key:
+            links.setdefault(key, target)
+
+    redirects = resolve_seed_redirects(links)
+    for alias in links:
+        target = redirects.get(alias)
+        if target is None or target in nonpublic:
+            # Evict ambiguous aliases so a later refresh can look them up again.
+            updates[alias] = None
+        elif alias in fresh_redirects:
+            updates[alias] = updates[target]
+        elif alias in cached_targets and cached_targets[alias] != target:
+            # Replace legacy copies of intermediate repositories with the final record.
+            updates[alias] = updates.get(target, cached_records.get(target))
+    update_repository_cache(local_data, updates, sources)
+    return seeds_by_category, redirects, nonpublic
 
 
 def main() -> int:
     print("Starting Awesome-AI update...")
-    activity_cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
-    local_data = load_local_data()
+    now = dt.datetime.now(dt.timezone.utc)
+    today = now.date()
+    activity_cutoff = now - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
+    history_path = DATA_DIR / "weekly_history.json"
     try:
-        seeds_by_category = load_seed_candidates(local_data)
-    except GitHubRateLimitError as exc:
-        print(
-            f"GitHub rate limit blocked seed {exc}. Kept the existing README and cache.",
-            file=sys.stderr,
-        )
+        rules = load_curation()
+        history = load_history(history_path, today)
+        local_data = load_local_data()
+        sources = read_seed_sources()
+        seeds_by_category, redirects, nonpublic = load_seed_candidates(local_data, rules, sources)
+    except (GitHubRequestError, ValueError, OSError) as exc:
+        print(f"Could not prepare catalog: {exc}. Kept the existing files.", file=sys.stderr)
         return 1
 
     # Search categories
     categories_data = {k: [] for k in CATEGORIES.keys()}
+    suppressed_names = nonpublic.union(redirects)
+    search_updates = {}
     delay_between_searches = search_interval(github_headers())
     search_started = False
     
@@ -469,26 +930,32 @@ def main() -> int:
                 )
                 return 1
             for repo in results:
-                local_data[repo["full_name"]] = repo
-            category_repos.extend(results)
+                key = repo["full_name"].casefold()
+                if key in suppressed_names or "category" in rules.get(key, {}):
+                    continue
+                search_updates[key] = repo
+                category_repos.append(repo)
 
-        category_repos.extend(seeds_by_category.get(cat, []))
-        candidates: dict[str, dict[str, Any]] = {}
-        for repo in category_repos:
-            full_name = repo.get("full_name")
-            if full_name and is_valid_repo(repo, activity_cutoff=activity_cutoff):
-                candidates.setdefault(full_name.casefold(), repo)
+        category_repos.extend(
+            repo for repo in seeds_by_category.get(cat, [])
+            if repo["full_name"].casefold() not in suppressed_names
+        )
+        categories_data[cat] = rank_category(cat, category_repos, rules, activity_cutoff, redirects)
 
-        categories_data[cat] = sorted(
-            candidates.values(),
-            key=lambda repo: (-repo["stargazers_count"], repo["full_name"].casefold()),
-        )[:CATEGORY_LIMIT]
-    
-    md_content = generate_markdown(categories_data)
-    save_local_data(local_data)
-    with open(README_PATH, "w", encoding="utf-8") as f:
-        f.write(md_content)
-        
+    update_repository_cache(local_data, search_updates, sources)
+    weekly = weekly_discovery(categories_data, history, today, redirects)
+    md_content = generate_markdown(categories_data, today=today, weekly=weekly)
+    # Nonpublic destinations are used only to suppress stale results during this run.
+    public_redirects = {
+        name: target for name, target in redirects.items()
+        if name not in nonpublic and target not in nonpublic
+    }
+    try:
+        publish_catalog(local_data, history, md_content, public_redirects)
+    except OSError as exc:
+        print(f"Could not publish catalog: {exc}", file=sys.stderr)
+        return 1
+
     print("Updated README.md successfully.")
     return 0
 
