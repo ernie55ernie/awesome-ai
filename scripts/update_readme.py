@@ -804,21 +804,29 @@ def resolve_seed_redirects(
     return resolved
 
 
-def merge_seed_redirects(cached: dict[str, str], fresh: dict[str, str]) -> dict[str, str]:
-    """Keep cached steps when GitHub confirms a shortcut to the same destination."""
+def merge_seed_redirects(
+    cached: dict[str, str], fresh: dict[str, str], active_seeds: set[str]
+) -> dict[str, str | None]:
+    """Resolve active seeds and the intermediate names on confirmed cached paths."""
     links = cached | fresh
     changed = {name for name in fresh if name in cached and cached[name] != fresh[name]}
     if not changed:
-        return links
+        return resolve_seed_redirects(links, active_seeds)
 
     previous = resolve_seed_redirects(cached, changed)
-    # A separate lookup may have redirected an intermediate name elsewhere.
-    current = resolve_seed_redirects(links, {cached[name] for name in changed})
+    # The previous destination may itself have moved during this refresh.
+    current = resolve_seed_redirects(links, fresh.keys() | {cached[name] for name in changed})
+    confirmed = set()
     for name in changed:
-        middle = cached[name]
-        if previous.get(name) == fresh[name] and current.get(middle) == fresh[name]:
-            links[name] = middle
-    return links
+        middle, old_target, target = cached[name], previous[name], current[name]
+        if old_target is None or target is None:
+            continue
+        if current.get(old_target, old_target) == target and current.get(middle) == target:
+            confirmed.add(middle)
+
+    # Start from confirmed aliases separately. Replacing a fresh link with an
+    # old one could create a loop if the intermediate now points back to it.
+    return resolve_seed_redirects(links, active_seeds | confirmed)
 
 
 def load_seed_candidates(
@@ -893,9 +901,8 @@ def load_seed_candidates(
         key: target for key, target in fallback_targets.items()
         if key != target and (key not in updates or key in fresh_redirects)
     }
-    links = merge_seed_redirects(cached_links, fresh_redirects)
     active_seeds = {name.casefold() for name, _ in sources} | fresh_redirects.keys()
-    resolved = resolve_seed_redirects(links, active_seeds)
+    resolved = merge_seed_redirects(cached_links, fresh_redirects, active_seeds)
     redirects = {}
     # Keep weekly comparisons deterministic if several old names share a destination.
     for alias, target in sorted(resolved.items()):

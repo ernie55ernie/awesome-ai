@@ -62,7 +62,7 @@ When GitHub redirects a seed, category exclusions under both the old and current
 
 If separate lookups catch different stages of a move, the updater ranks the final public repository in each eligible category suggested by those seeds. It saves only the final destination for each active seed.
 
-After several moves, the updater follows cached redirects through intermediate names even if those names have left the seed list. When GitHub confirms the same destination directly, those names still count for category exclusions and weekly comparisons during that refresh. A different destination supersedes the old path.
+After several moves, the updater follows cached redirects through intermediate names even if those names have left the seed list. If the cached path and fresh lookups lead to the same final project, those names still count for category exclusions and weekly comparisons during that refresh. This also applies when the previous destination moves again. A conflicting lookup supersedes the old path.
 
 If redirects form a loop, the updater clears the loop and any aliases leading into it. It ignores search results for those names during that refresh so it can retry the active URLs on the next run.
 
