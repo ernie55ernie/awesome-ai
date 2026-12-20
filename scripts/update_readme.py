@@ -809,7 +809,7 @@ def load_seed_candidates(
     rules: dict[str, dict[str, Any]],
     sources: list[tuple[str, str]] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str], set[str]]:
-    """Return candidates, active public redirects and names to suppress for this refresh."""
+    """Return candidates, all reachable public redirects and names to suppress this refresh."""
     reviewed_categories = {
         key: rule["category"] for key, rule in rules.items() if "category" in rule
     }
@@ -884,9 +884,10 @@ def load_seed_candidates(
         if target is None or alias in nonpublic or target in nonpublic:
             updates[alias] = None
             continue
+        # An intermediate name can carry an exclusion or a weekly baseline.
+        redirects[alias] = target
         if alias not in active_seeds:
             continue
-        redirects[alias] = target
         if alias in fresh_redirects:
             updates[alias] = updates[target]
         elif alias in cached_targets and cached_targets[alias] != target:
@@ -952,8 +953,10 @@ def main() -> int:
     update_repository_cache(local_data, search_updates, sources)
     weekly = weekly_discovery(categories_data, history, today, redirects)
     md_content = generate_markdown(categories_data, today=today, weekly=weekly)
+    active_seeds = {name.casefold() for name, _ in sources}
+    seed_redirects = {name: target for name, target in redirects.items() if name in active_seeds}
     try:
-        publish_catalog(local_data, history, md_content, redirects)
+        publish_catalog(local_data, history, md_content, seed_redirects)
     except OSError as exc:
         print(f"Could not publish catalog: {exc}", file=sys.stderr)
         return 1

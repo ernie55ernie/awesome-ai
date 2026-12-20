@@ -60,7 +60,7 @@ If GitHub returns too little information to determine a reviewed project's eligi
 
 When GitHub redirects a seed, category exclusions under both the old and current names apply to the project. The updater records public redirects for active seeds in [seed_redirects.json](data/seed_redirects.json). If an optional seed lookup fails, the updater keeps using its last known redirect for exclusions and weekly comparisons. A successful lookup replaces that mapping. Removing the seed or confirming a private destination clears it.
 
-After several moves, the updater follows cached redirects through intermediate names even if those names have left the seed list. It saves only the final destination for each active seed. If redirects form a loop, the updater clears the loop and any aliases leading into it. It ignores search results for those names during that refresh so it can retry the active URLs on the next run.
+After several moves, the updater follows cached redirects through intermediate names even if those names have left the seed list. It uses those names for category exclusions and weekly comparisons during that refresh, then saves only the final destination for each active seed. If redirects form a loop, the updater clears the loop and any aliases leading into it. It ignores search results for those names during that refresh so it can retry the active URLs on the next run.
 
 If a reviewed project moves to a new public name, update its entry in `curated.json` before the refresh can proceed. For a private or internal destination, the updater clears both names from the cache and ignores stale search results without logging the destination.
 

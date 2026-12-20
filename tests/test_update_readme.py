@@ -210,6 +210,39 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertEqual(self.readme_path.read_text(encoding="utf-8"), readme)
                     self.assertEqual(update_readme.load_seed_redirects(), redirects)
 
+    def test_retired_intermediate_alias_preserves_exclusion_and_weekly_gain(self):
+        now = datetime(2026, 6, 15, tzinfo=timezone.utc)
+        current = repository("New/Project") | {"pushed_at": now.isoformat()}
+        self.seed_sources_path.write_text("https://github.com/old/project\n", encoding="utf-8")
+        self.data_path.write_text(json.dumps({
+            "old/project": repository("Mid/Project"), "Mid/Project": current,
+        }), encoding="utf-8")
+        self.curated_path.write_text(json.dumps({
+            "Mid/Project": {"exclude_from": ["Excluded"]},
+        }), encoding="utf-8")
+        history = {"2026-06-08": {"Mid/Project": 450}}
+        self.history_path.write_text(json.dumps(history), encoding="utf-8")
+        self.get.side_effect = [search_response(current), search_response(current)]
+        categories = {"Excluded": ["first"], "Allowed": ["second"]}
+        with patch.object(update_readme, "CATEGORIES", categories), patch.object(
+            update_readme.dt, "datetime", wraps=datetime
+        ) as clock:
+            clock.now.return_value = now
+            self.assertEqual(update_readme.main(), 0)
+
+        weekly, catalog = self.readme_path.read_text(encoding="utf-8").split("## Contents")
+        excluded, allowed = catalog.split("## Allowed\n")
+        self.assertNotIn("[New/Project]", excluded)
+        self.assertIn("[New/Project]", allowed)
+        self.assertIn("| Allowed | 500 | +50 |", weekly)
+        self.assertNotIn("### New to the list", weekly)
+        self.assertEqual(json.loads(self.data_path.read_bytes()), {
+            "old/project": current, "New/Project": current,
+        })
+        self.assertEqual(update_readme.load_seed_redirects(), {"old/project": "new/project"})
+        history["2026-06-15"] = {"New/Project": 500}
+        self.assertEqual(json.loads(self.history_path.read_bytes()), history)
+
     def test_only_retired_names_on_an_active_redirect_path_are_suppressed(self):
         self.seed_sources_path.write_text("https://github.com/old/project\n", encoding="utf-8")
         middle = repository("Mid/Project")
