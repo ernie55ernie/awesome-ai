@@ -213,35 +213,75 @@ class UpdateReadmeTests(unittest.TestCase):
     def test_retired_intermediate_alias_preserves_exclusion_and_weekly_gain(self):
         now = datetime(2026, 6, 15, tzinfo=timezone.utc)
         current = repository("New/Project") | {"pushed_at": now.isoformat()}
-        self.seed_sources_path.write_text("https://github.com/old/project\n", encoding="utf-8")
-        self.data_path.write_text(json.dumps({
-            "old/project": repository("Mid/Project"), "Mid/Project": current,
-        }), encoding="utf-8")
+        middle = repository("Mid/Project") | {"pushed_at": now.isoformat()}
+        cache = {"Old/Project": middle, "Mid/Project": current}
         self.curated_path.write_text(json.dumps({
             "Mid/Project": {"exclude_from": ["Excluded"]},
         }), encoding="utf-8")
         history = {"2026-06-08": {"Mid/Project": 450}}
-        self.history_path.write_text(json.dumps(history), encoding="utf-8")
-        self.get.side_effect = [search_response(current), search_response(current)]
         categories = {"Excluded": ["first"], "Allowed": ["second"]}
         with patch.object(update_readme, "CATEGORIES", categories), patch.object(
             update_readme.dt, "datetime", wraps=datetime
         ) as clock:
             clock.now.return_value = now
-            self.assertEqual(update_readme.main(), 0)
+            for suffix in ("", " | Excluded"):
+                with self.subTest(suffix=suffix):
+                    self.seed_sources_path.write_text(
+                        f"https://github.com/Old/Project{suffix}\n", encoding="utf-8"
+                    )
+                    self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                    self.redirects_path.unlink(missing_ok=True)
+                    self.history_path.write_text(json.dumps(history), encoding="utf-8")
+                    lookup = [github_response(200, current)] if suffix else []
+                    self.get.side_effect = lookup + [
+                        search_response(middle, current), search_response(middle, current),
+                    ]
 
-        weekly, catalog = self.readme_path.read_text(encoding="utf-8").split("## Contents")
-        excluded, allowed = catalog.split("## Allowed\n")
-        self.assertNotIn("[New/Project]", excluded)
-        self.assertIn("[New/Project]", allowed)
-        self.assertIn("| Allowed | 500 | +50 |", weekly)
-        self.assertNotIn("### New to the list", weekly)
-        self.assertEqual(json.loads(self.data_path.read_bytes()), {
-            "old/project": current, "New/Project": current,
-        })
-        self.assertEqual(update_readme.load_seed_redirects(), {"old/project": "new/project"})
-        history["2026-06-15"] = {"New/Project": 500}
-        self.assertEqual(json.loads(self.history_path.read_bytes()), history)
+                    self.assertEqual(update_readme.main(), 0)
+
+                    readme = self.readme_path.read_text(encoding="utf-8")
+                    self.assertNotIn("mid/project", readme.casefold())
+                    weekly, catalog = readme.split("## Contents")
+                    excluded, allowed = catalog.split("## Allowed\n")
+                    self.assertNotIn("[New/Project]", excluded)
+                    self.assertIn("[New/Project]", allowed)
+                    self.assertIn("| Allowed | 500 | +50 |", weekly)
+                    self.assertNotIn("### New to the list", weekly)
+                    expected_cache = {"New/Project": current}
+                    if not suffix:
+                        expected_cache["Old/Project"] = current
+                    self.assertEqual(json.loads(self.data_path.read_bytes()), expected_cache)
+                    self.assertEqual(
+                        update_readme.load_seed_redirects(), {"old/project": "new/project"}
+                    )
+                    self.assertEqual(json.loads(self.history_path.read_bytes()), history | {
+                        "2026-06-15": {"New/Project": 500},
+                    })
+
+    def test_fresh_destinations_override_conflicting_or_cyclic_cached_paths(self):
+        chain = {"old/repo": "mid/repo", "mid/repo": "later/repo", "later/repo": "new/repo"}
+        cycle = {"old/repo": "mid/repo", "mid/repo": "old/repo"}
+        for cached, fresh in (
+            (chain, {"old/repo": "different/repo"}),
+            (chain, {"old/repo": "new/repo", "later/repo": "different/repo"}),
+            (cycle, {"old/repo": "new/repo"}),
+        ):
+            with self.subTest(cached=cached, fresh=fresh):
+                links = update_readme.merge_seed_redirects(cached, fresh)
+                resolved = update_readme.resolve_seed_redirects(links, set(fresh))
+                self.assertEqual(resolved, fresh)
+
+    def test_separate_lookups_confirm_only_the_shared_part_of_a_cached_path(self):
+        cached = {
+            "old/repo": "mid/repo", "mid/repo": "later/repo",
+            "later/repo": "last/repo", "last/repo": "new/repo",
+        }
+        fresh = {
+            "old/repo": "new/repo", "later/repo": "new/repo", "last/repo": "different/repo",
+        }
+        links = update_readme.merge_seed_redirects(cached, fresh)
+        resolved = update_readme.resolve_seed_redirects(links, set(fresh))
+        self.assertEqual(resolved, fresh | {"mid/repo": "new/repo"})
 
     def test_only_retired_names_on_an_active_redirect_path_are_suppressed(self):
         self.seed_sources_path.write_text("https://github.com/old/project\n", encoding="utf-8")

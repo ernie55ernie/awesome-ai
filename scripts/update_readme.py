@@ -804,6 +804,23 @@ def resolve_seed_redirects(
     return resolved
 
 
+def merge_seed_redirects(cached: dict[str, str], fresh: dict[str, str]) -> dict[str, str]:
+    """Keep cached steps when GitHub confirms a shortcut to the same destination."""
+    links = cached | fresh
+    changed = {name for name in fresh if name in cached and cached[name] != fresh[name]}
+    if not changed:
+        return links
+
+    previous = resolve_seed_redirects(cached, changed)
+    # A separate lookup may have redirected an intermediate name elsewhere.
+    current = resolve_seed_redirects(links, {cached[name] for name in changed})
+    for name in changed:
+        middle = cached[name]
+        if previous.get(name) == fresh[name] and current.get(middle) == fresh[name]:
+            links[name] = middle
+    return links
+
+
 def load_seed_candidates(
     local_data: dict[str, Any],
     rules: dict[str, dict[str, Any]],
@@ -871,11 +888,11 @@ def load_seed_candidates(
         updates[canonical] = None
 
     # An active seed can still reach its destination through a retired seed's cached URL.
-    links = {
+    cached_links = {
         key: target for key, target in fallback_targets.items()
         if key not in updates and key != target
     }
-    links.update(fresh_redirects)
+    links = merge_seed_redirects(cached_links, fresh_redirects)
     active_seeds = {name.casefold() for name, _ in sources} | fresh_redirects.keys()
     resolved = resolve_seed_redirects(links, active_seeds)
     redirects = {}
