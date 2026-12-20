@@ -170,7 +170,7 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertEqual(self.get.call_count, 2)
         self.assertNotIn("[New/Repo]", self.readme_path.read_text(encoding="utf-8"))
 
-    def test_cached_url_alias_chain_preserves_exclusions_and_weekly_gain_in_either_order(self):
+    def test_cached_chain_preserves_exclusions_and_weekly_gain_after_seed_changes(self):
         now = datetime(2026, 6, 15, tzinfo=timezone.utc)
         current = repository("New/Project") | {"pushed_at": now.isoformat()}
         cache = {"old/project": repository("mid/project"), "mid/project": current}
@@ -183,7 +183,7 @@ class UpdateReadmeTests(unittest.TestCase):
             update_readme.dt, "datetime", wraps=datetime
         ) as clock:
             clock.now.return_value = now
-            for order in (list(cache), list(reversed(cache))):
+            for order in (list(cache), list(reversed(cache)), ["old/project"]):
                 with self.subTest(order=order):
                     sources = "".join(f"https://github.com/{name}\n" for name in order)
                     self.seed_sources_path.write_text(sources, encoding="utf-8")
@@ -194,17 +194,48 @@ class UpdateReadmeTests(unittest.TestCase):
 
                     self.assertEqual(update_readme.main(), 0)
 
-                    weekly, catalog = self.readme_path.read_text(encoding="utf-8").split("## Contents")
+                    readme = self.readme_path.read_text(encoding="utf-8")
+                    weekly, catalog = readme.split("## Contents")
                     excluded, allowed = catalog.split("## Allowed\n")
                     self.assertNotIn("[New/Project]", excluded)
                     self.assertIn("[New/Project]", allowed)
                     self.assertIn("| Allowed | 500 | +50 |", weekly)
-                    self.assertEqual(json.loads(self.redirects_path.read_bytes()), {
-                        "old/project": "new/project", "mid/project": "new/project",
-                    })
+                    redirects = dict.fromkeys(order, "new/project")
+                    self.assertEqual(update_readme.load_seed_redirects(), redirects)
                     stored = json.loads(self.data_path.read_bytes())
-                    self.assertEqual(stored["old/project"], current)
-                    self.assertEqual(stored["mid/project"], current)
+                    self.assertEqual(stored, dict.fromkeys([*order, "New/Project"], current))
+
+                    self.get.side_effect = [search_response(current), search_response(current)]
+                    self.assertEqual(update_readme.main(), 0)
+                    self.assertEqual(self.readme_path.read_text(encoding="utf-8"), readme)
+                    self.assertEqual(update_readme.load_seed_redirects(), redirects)
+
+    def test_only_retired_names_on_an_active_redirect_path_are_suppressed(self):
+        self.seed_sources_path.write_text("https://github.com/old/project\n", encoding="utf-8")
+        middle = repository("Mid/Project")
+        current = repository("New/Project")
+        independent = repository("Retired/Project")
+        self.data_path.write_text(json.dumps({
+            "old/project": middle, "New/Project": current,
+        }), encoding="utf-8")
+        self.redirects_path.write_text(json.dumps({
+            "mid/project": "moved/project", "moved/project": "new/project",
+            "retired/project": "another/project",
+        }), encoding="utf-8")
+        self.get.side_effect = [
+            search_response(middle, repository("Moved/Project"), independent, current),
+            search_response(),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        self.assertEqual(update_readme.load_seed_redirects(), {"old/project": "new/project"})
+        self.assertEqual(json.loads(self.data_path.read_bytes()), {
+            "old/project": current, "New/Project": current, "Retired/Project": independent,
+        })
+        self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [
+            {"New/Project": 500, "Retired/Project": 500},
+        ])
 
     def test_cached_redirect_cycle_is_discarded_and_retried_on_next_refresh(self):
         cache = {
@@ -216,21 +247,41 @@ class UpdateReadmeTests(unittest.TestCase):
         self.seed_sources_path.write_text(
             "".join(f"https://github.com/{key}\n" for key in cache), encoding="utf-8"
         )
-        with patch.object(update_readme, "CATEGORIES", {"Test category": []}):
+        self.curated_path.write_text(json.dumps({
+            "other/project": {"exclude_from": ["Excluded"]},
+        }), encoding="utf-8")
+        categories = {"Excluded": ["first"], "Allowed": ["second"]}
+        stale = [repository(key.title()) for key in cache]
+        self.get.side_effect = [search_response(*stale), search_response(*stale)]
+        with patch.object(update_readme, "CATEGORIES", categories):
             self.assertEqual(update_readme.main(), 0)
+            self.assertEqual(self.get.call_count, 2)
             self.assertEqual(update_readme.load_seed_redirects(), {})
             self.assertEqual(json.loads(self.data_path.read_bytes()), {})
-            self.get.assert_not_called()
+            self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
+            readme = self.readme_path.read_text(encoding="utf-8").casefold()
+            for key in cache:
+                self.assertNotIn(key, readme)
 
             current = repository("First/Project")
-            self.get.return_value = github_response(200, current)
-            self.assertEqual(update_readme.main(), 0)
-            self.assertEqual(self.get.call_count, 3)
-            self.assertEqual(update_readme.load_seed_redirects(), {
-                "second/project": "first/project", "other/project": "first/project",
-            })
-            self.assertEqual(update_readme.main(), 0)
-            self.assertEqual(self.get.call_count, 3)
+            for lookups in (list(cache), []):
+                self.get.reset_mock()
+                self.get.side_effect = [github_response(200, current)] * len(lookups) + [
+                    search_response(current), search_response(current),
+                ]
+                self.assertEqual(update_readme.main(), 0)
+                self.assertCountEqual(
+                    [call.args[0] for call in self.get.call_args_list],
+                    [f"{update_readme.GITHUB_API}/repos/{key}" for key in lookups]
+                    + [f"{update_readme.GITHUB_API}/search/repositories"] * 2,
+                )
+                self.assertEqual(update_readme.load_seed_redirects(), {
+                    "second/project": "first/project", "other/project": "first/project",
+                })
+                catalog = self.readme_path.read_text(encoding="utf-8").split("## Contents")[1]
+                excluded, allowed = catalog.split("## Allowed\n")
+                self.assertNotIn("[First/Project]", excluded)
+                self.assertIn("[First/Project]", allowed)
 
     def test_cached_redirect_chain_to_private_target_clears_every_alias(self):
         cache = {"old/project": repository("mid/project"), "mid/project": repository("New/Project")}

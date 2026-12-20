@@ -785,10 +785,12 @@ def update_repository_cache(
             local_data[url_only[key]] = repo
 
 
-def resolve_seed_redirects(links: dict[str, str]) -> dict[str, str]:
-    """Resolve every alias to its final name, omitting paths that enter a cycle."""
+def resolve_seed_redirects(
+    links: dict[str, str], active_seeds: set[str]
+) -> dict[str, str | None]:
+    """Follow active seeds through all known aliases. Paths entering a cycle resolve to None."""
     resolved: dict[str, str | None] = {}
-    for start in links:
+    for start in active_seeds:
         name = start
         path = []
         while name in links and name not in resolved:
@@ -799,8 +801,7 @@ def resolve_seed_redirects(links: dict[str, str]) -> dict[str, str]:
         target = resolved.get(name, name)
         for alias in path:
             resolved[alias] = target
-    # Keep weekly comparisons deterministic if several old names share a destination.
-    return {alias: target for alias, target in sorted(resolved.items()) if target is not None}
+    return resolved
 
 
 def load_seed_candidates(
@@ -808,7 +809,7 @@ def load_seed_candidates(
     rules: dict[str, dict[str, Any]],
     sources: list[tuple[str, str]] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str], set[str]]:
-    """Return category candidates, known redirects and nonpublic repository names."""
+    """Return candidates, active public redirects and names to suppress for this refresh."""
     reviewed_categories = {
         key: rule["category"] for key, rule in rules.items() if "category" in rule
     }
@@ -868,27 +869,32 @@ def load_seed_candidates(
     # Remove nonpublic destinations and their aliases regardless of lookup order.
     for canonical in nonpublic:
         updates[canonical] = None
-    # Collect all active links before resolving them, regardless of seed order.
-    links = fresh_redirects.copy()
-    for name, _ in sources:
-        key = name.casefold()
-        target = fallback_targets.get(key, key)
-        if key not in updates and target != key:
-            links.setdefault(key, target)
 
-    redirects = resolve_seed_redirects(links)
-    for alias in links:
-        target = redirects.get(alias)
-        if target is None or target in nonpublic:
-            # Evict ambiguous aliases so a later refresh can look them up again.
+    # An active seed can still reach its destination through a retired seed's cached URL.
+    links = {
+        key: target for key, target in fallback_targets.items()
+        if key not in updates and key != target
+    }
+    links.update(fresh_redirects)
+    active_seeds = {name.casefold() for name, _ in sources} | fresh_redirects.keys()
+    resolved = resolve_seed_redirects(links, active_seeds)
+    redirects = {}
+    # Keep weekly comparisons deterministic if several old names share a destination.
+    for alias, target in sorted(resolved.items()):
+        if target is None or alias in nonpublic or target in nonpublic:
             updates[alias] = None
-        elif alias in fresh_redirects:
+            continue
+        if alias not in active_seeds:
+            continue
+        redirects[alias] = target
+        if alias in fresh_redirects:
             updates[alias] = updates[target]
         elif alias in cached_targets and cached_targets[alias] != target:
             # Replace legacy copies of intermediate repositories with the final record.
             updates[alias] = updates.get(target, cached_records.get(target))
     update_repository_cache(local_data, updates, sources)
-    return seeds_by_category, redirects, nonpublic
+    # Stale search hits must not restore discarded aliases before their next direct lookup.
+    return seeds_by_category, redirects, nonpublic.union(resolved)
 
 
 def main() -> int:
@@ -902,14 +908,15 @@ def main() -> int:
         history = load_history(history_path, today)
         local_data = load_local_data()
         sources = read_seed_sources()
-        seeds_by_category, redirects, nonpublic = load_seed_candidates(local_data, rules, sources)
+        seeds_by_category, redirects, suppressed_names = load_seed_candidates(
+            local_data, rules, sources
+        )
     except (GitHubRequestError, ValueError, OSError) as exc:
         print(f"Could not prepare catalog: {exc}. Kept the existing files.", file=sys.stderr)
         return 1
 
     # Search categories
     categories_data = {k: [] for k in CATEGORIES.keys()}
-    suppressed_names = nonpublic.union(redirects)
     search_updates = {}
     delay_between_searches = search_interval(github_headers())
     search_started = False
@@ -945,13 +952,8 @@ def main() -> int:
     update_repository_cache(local_data, search_updates, sources)
     weekly = weekly_discovery(categories_data, history, today, redirects)
     md_content = generate_markdown(categories_data, today=today, weekly=weekly)
-    # Nonpublic destinations are used only to suppress stale results during this run.
-    public_redirects = {
-        name: target for name, target in redirects.items()
-        if name not in nonpublic and target not in nonpublic
-    }
     try:
-        publish_catalog(local_data, history, md_content, public_redirects)
+        publish_catalog(local_data, history, md_content, redirects)
     except OSError as exc:
         print(f"Could not publish catalog: {exc}", file=sys.stderr)
         return 1
