@@ -476,6 +476,32 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assertNotIn("old/repo", readme)
                 self.assertNotIn("new/project", readme)
 
+    def test_reviewed_nonpublic_redirect_suppresses_cached_intermediate_alias(self):
+        self.curated_path.write_text(json.dumps({
+            "old/repo": {"category": "Test category", "description": "Reviewed pick."}
+        }), encoding="utf-8")
+        cache = {"old/repo": repository("Mid/Repo"), "mid/repo": repository("New/Repo")}
+        for visibility in ("private", "internal"):
+            with self.subTest(visibility=visibility):
+                self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                target = repository(
+                    "new/repo", visibility=visibility, private=visibility == "private"
+                )
+                self.get.side_effect = [
+                    github_response(200, target),
+                    search_response(repository("old/repo"), *cache.values()),
+                    search_response(),
+                ]
+
+                self.assertEqual(update_readme.main(), 0)
+
+                readme = self.readme_path.read_text(encoding="utf-8").casefold()
+                for name in ("old/repo", "mid/repo", "new/repo"):
+                    self.assertNotIn(name, readme)
+                self.assertEqual(json.loads(self.data_path.read_bytes()), {})
+                self.assertEqual(json.loads(self.redirects_path.read_bytes()), {})
+                self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
+
     def test_incomplete_reviewed_metadata_preserves_existing_catalog(self):
         name = "previous/repo"
         self.curated_path.write_text(json.dumps({
@@ -994,6 +1020,39 @@ class UpdateReadmeTests(unittest.TestCase):
                         cache = json.loads(self.data_path.read_bytes())
                         self.assertEqual(cache, dict.fromkeys(keys, fresh))
                 self.assertEqual(self.get.call_count, 3)
+
+    def test_fresh_redirect_chain_preserves_original_category_in_either_order(self):
+        old = "https://github.com/old/repo | First"
+        middle = "https://github.com/mid/repo | Second"
+        current = repository("New/Repo") | {"stargazers_count": 700}
+        lookups = {old: repository("Mid/Repo"), middle: current}
+        self.curated_path.write_text(json.dumps({
+            "new/repo": {"exclude_from": ["Second"]},
+        }), encoding="utf-8")
+        with patch.object(update_readme, "CATEGORIES", {"First": [], "Second": []}):
+            for order in ((old, middle), (middle, old)):
+                with self.subTest(order=order):
+                    self.seed_sources_path.write_text("\n".join(order), encoding="utf-8")
+                    self.data_path.write_bytes(self.existing_data)
+                    self.redirects_path.unlink(missing_ok=True)
+                    self.history_path.unlink(missing_ok=True)
+                    self.get.side_effect = [github_response(200, lookups[url]) for url in order]
+
+                    self.assertEqual(update_readme.main(), 0)
+
+                    readme = self.readme_path.read_text(encoding="utf-8")
+                    first, second = readme.split("## First\n")[1].split("## Second\n")
+                    self.assertEqual(first.count("[New/Repo]"), 1)
+                    self.assertNotIn("[New/Repo]", second)
+                    self.assertNotIn("mid/repo", readme.casefold())
+                    self.assertEqual(update_readme.load_seed_redirects(), {
+                        "old/repo": "new/repo", "mid/repo": "new/repo",
+                    })
+                    expected = json.loads(self.existing_data) | {"New/Repo": current}
+                    self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+                    self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [
+                        {"New/Repo": 700},
+                    ])
 
     def test_categorized_redirect_defers_to_reviewed_lookup_even_when_private(self):
         self.seed_sources_path.write_text(

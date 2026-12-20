@@ -844,7 +844,7 @@ def load_seed_candidates(
     cached_names = cached_targets.keys() | cached_records.keys()
     fallback_targets = cached_targets | load_seed_redirects()
 
-    seeds_by_category: dict[str, list[dict[str, Any]]] = {}
+    nominations: list[tuple[str, str]] = []
     fetched: dict[str, dict[str, Any] | None] = {}
     updates: dict[str, dict[str, Any] | None] = dict.fromkeys(reviewed_categories)
     fresh_redirects: dict[str, str] = {}
@@ -878,7 +878,7 @@ def load_seed_candidates(
                 continue
             if category:
                 updates[canonical] = repo
-                seeds_by_category.setdefault(category, []).append(repo)
+                nominations.append((category, seed_key))
             else:
                 # A cache-only alias must not overwrite a categorized lookup.
                 updates.setdefault(canonical, repo)
@@ -887,10 +887,11 @@ def load_seed_candidates(
     for canonical in nonpublic:
         updates[canonical] = None
 
-    # An active seed can still reach its destination through a retired seed's cached URL.
+    # A fresh redirect can confirm a cached path even when the reviewed name
+    # already has a placeholder in updates.
     cached_links = {
         key: target for key, target in fallback_targets.items()
-        if key not in updates and key != target
+        if key != target and (key not in updates or key in fresh_redirects)
     }
     links = merge_seed_redirects(cached_links, fresh_redirects)
     active_seeds = {name.casefold() for name, _ in sources} | fresh_redirects.keys()
@@ -910,6 +911,15 @@ def load_seed_candidates(
         elif alias in cached_targets and cached_targets[alias] != target:
             # Replace legacy copies of intermediate repositories with the final record.
             updates[alias] = updates.get(target, cached_records.get(target))
+
+    # A later lookup may move the same project again. Rank each successful
+    # nomination using the final public record shared with the cache.
+    seeds_by_category: dict[str, list[dict[str, Any]]] = {}
+    for category, seed_key in nominations:
+        current = updates[seed_key]
+        if current is not None:
+            seeds_by_category.setdefault(category, []).append(current)
+
     update_repository_cache(local_data, updates, sources)
     # Stale search hits must not restore discarded aliases before their next direct lookup.
     return seeds_by_category, redirects, nonpublic.union(resolved)
@@ -961,10 +971,7 @@ def main() -> int:
                 search_updates[key] = repo
                 category_repos.append(repo)
 
-        category_repos.extend(
-            repo for repo in seeds_by_category.get(cat, [])
-            if repo["full_name"].casefold() not in suppressed_names
-        )
+        category_repos.extend(seeds_by_category.get(cat, []))
         categories_data[cat] = rank_category(cat, category_repos, rules, activity_cutoff, redirects)
 
     update_repository_cache(local_data, search_updates, sources)
