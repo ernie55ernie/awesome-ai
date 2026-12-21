@@ -35,13 +35,61 @@ For each candidate repo, evaluate:
 5. Reproducibility: examples, notebooks, datasets, papers
 6. License clarity. Automatic entries require a GitHub-detected `license.spdx_id`. Treat missing or blank values and placeholders such as `N/A`, `NOASSERTION`, `NONE`, `OTHER`, and `UNKNOWN` as unverified.
 
-Use `URL | Category` in `data/seed_sources.txt` to submit a seed to an existing category. Categorized seeds are refreshed on each run and share the eligibility rules, ranking, and ten-entry cap with search results.
+## Suggest a project or correct a listing
+
+The daily updater regenerates the README. Send corrections in a pull request against the following source files so they survive refreshes.
+
+- Use `URL | Category` in [seed_sources.txt](data/seed_sources.txt) to nominate a project for automatic ranking in an existing category. A URL alone fills the cache. Categorized and reviewed lookups take priority over cache-only metadata.
+- Use [curated.json](data/curated.json) for editorial decisions. Key entries by GitHub `owner/repository`. Give a reviewed project one exact `category` and a short `description` explaining what someone can do with it. An `exclude_from` list blocks an irrelevant match in specific categories.
+
+```json
+{
+  "ollama/ollama": {
+    "category": "Large Language Models (LLMs)",
+    "description": "Download and run local language models from the command line or call them through a local HTTP API."
+  },
+  "Huanshere/VideoLingo": {
+    "exclude_from": ["Ethics, Safety & Alignment"]
+  }
+}
+```
+
+The updater refreshes reviewed projects directly from GitHub. It applies the public visibility, activity, archive and star requirements to all projects. Automatic safety and dataset matches also need relevant terms in their descriptions. Each category has ten slots. Eligible reviewed projects rank first, followed by other candidates. Within each group, projects rank by stars, with repository name as the tiebreaker.
+
+If GitHub returns too little information to determine a reviewed project's eligibility, the updater stops and keeps the last published files. Archived projects drop out of the published list. A direct lookup or redirect that reports `private: true` or a `visibility` of `private` or `internal` excludes the repository for that refresh. Either field is sufficient even if the other is missing or another lookup reports the repository as public. If that response lacks a valid repository name, the updater excludes the requested name and follows any saved redirects to exclude the destination as well.
+
+When GitHub redirects a seed, category exclusions under both the old and current names apply to the project. The updater records public redirects for active seeds in [seed_redirects.json](data/seed_redirects.json). If an optional seed lookup fails, the updater keeps its last known redirect for exclusions and weekly comparisons, even when another seed points to that name. A successful direct lookup can replace the mapping. Removing the seed or confirming a private or internal destination clears it. Cached metadata alone cannot qualify a project for ranking.
+
+If separate lookups catch different stages of a move, the updater ranks the final public repository in each eligible category suggested by those seeds. The updater saves only the final destination for each active seed. If any intermediate name is private or internal, the updater excludes the final repository and all aliases that lead to it for that refresh.
+
+When the old and current names are both categorized seeds, a successful direct lookup of the current name supplies the metadata for both nominations and any matching search results. Search can still suggest additional categories. If several categorized seeds redirect to the same project without a direct lookup, the updater prefers a response with complete eligibility information over a partial response, regardless of seed order. When those fields are equally complete, it prefers a nonblank description so Safety and Datasets can check relevance.
+
+After several moves, the updater follows cached redirects through intermediate names even if those names have left the seed list. If the cached path and fresh lookups lead to the same final project, those names still count for category exclusions and weekly comparisons during that refresh. This also applies when the previous destination moves again. A conflicting lookup supersedes the old path.
+
+If redirects form a loop, the updater clears the loop and any aliases leading into it. It ignores search results for those names during that refresh so it can retry the active URLs on the next run.
+
+The updater checks visibility across all seed lookups before reporting a reviewed project's new name. Retry and failure messages omit repository names while visibility is unknown. If the final destination is public, update the project's entry in `curated.json` before the refresh can proceed. For a private or internal destination, the updater clears every name on the confirmed path from the cache, including intermediate names. It ignores stale search results for those names and keeps the destination out of the logs.
 
 ## Reviewed exceptions
 
 Propose an exception in a pull request with the repository URL, category, and reason for inclusion. For a notable inactive project, link to the last release or maintenance activity and explain its continued value. For a custom license, link to the published terms and describe the permissions and restrictions that support inclusion.
 
-A maintainer reviews the evidence and records the repository, rationale, evidence links, and approval PR in this section. Approved exceptions are tracked here as a manual list. The generated README applies the automatic activity and license criteria above.
+A maintainer reviews the evidence and records the repository, rationale, evidence links and approval PR here. For a verified license that GitHub cannot identify, include a `license_url` linking to the license file in the reviewed repository. The catalog links directly to the terms. Inactive exceptions stay on this manual list because the generated catalog applies the activity cutoff.
+
+- PyTorch provides neural network training and deployment tools. GitHub reports `NOASSERTION` for its combined license file. The [published terms](https://github.com/pytorch/pytorch/blob/main/LICENSE) permit source and binary redistribution subject to conditions including retention of copyright notices and disclaimers.
+
+## Weekly discovery
+
+Each successful refresh records the star counts of the published projects in [weekly_history.json](data/weekly_history.json), once per repository and UTC date. Rerunning on the same day replaces that day's snapshot. The initial snapshots use the last published README for each available date in Git history.
+
+If the history file repeats a date or lists a repository twice in one snapshot, the updater stops before fetching data and leaves the published files unchanged. Repository names are case-insensitive within each snapshot. Their capitalization can change between dates.
+
+The comparison uses the list from seven days earlier. If that day is missing, the updater checks eight and then nine days earlier and shows the actual interval. It omits the comparison until a nonempty baseline is available. Snapshots older than nine days expire.
+
+When GitHub redirects a seed after a rename or transfer, the updater ignores search results under the old name and matches both names for the weekly comparison. If the earlier snapshot lists both names, the current name's star count takes precedence. Earlier snapshots keep the names originally published.
+
+- **Biggest star gains** ranks up to five positive increases among projects present on both dates.
+- **New to the list** shows up to five projects absent on the earlier date, starting with the fewest stars. These can include returning projects and newly reviewed entries.
 
 ## Output format
 

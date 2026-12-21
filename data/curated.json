@@ -1,0 +1,129 @@
+{
+  "ollama/ollama": {
+    "category": "Large Language Models (LLMs)",
+    "description": "Download and run local language models from the command line or call them through a local HTTP API."
+  },
+  "ggml-org/llama.cpp": {
+    "category": "Large Language Models (LLMs)",
+    "description": "Run quantized GGUF models on a CPU or offload selected layers to a GPU."
+  },
+  "vllm-project/vllm": {
+    "category": "Large Language Models (LLMs)",
+    "description": "Serve concurrent LLM requests with continuous batching and shared prefix caching."
+  },
+  "sgl-project/sglang": {
+    "category": "Large Language Models (LLMs)",
+    "description": "Serve language and vision-language models or generate rollouts for reinforcement learning."
+  },
+  "langchain-ai/langchain": {
+    "category": "AI Agents & Frameworks",
+    "description": "Build agents that call tools and switch between model providers through a common interface."
+  },
+  "modelcontextprotocol/python-sdk": {
+    "category": "AI Agents & Frameworks",
+    "description": "Build Python clients and servers that exchange tools, prompts and resources over the Model Context Protocol."
+  },
+  "allenai/dolma": {
+    "category": "Datasets & Training Data",
+    "description": "Pretrain language models on the ODC-BY text and code corpus used for OLMo."
+  },
+  "common-voice/cv-dataset": {
+    "category": "Datasets & Training Data",
+    "description": "Find multilingual speech recordings and transcripts for training and evaluating speech recognition systems."
+  },
+  "opendatalab/OmniDocBench": {
+    "category": "Datasets & Training Data",
+    "description": "Evaluate document parsers on annotated pages with complex layouts, tables and formulas in this research-only dataset."
+  },
+  "SWE-bench/SWE-bench": {
+    "category": "Datasets & Training Data",
+    "description": "Test coding agents against real GitHub issues and check their proposed patches with repository tests."
+  },
+  "Farama-Foundation/Gymnasium": {
+    "category": "Reinforcement Learning",
+    "description": "Train and compare reinforcement learning agents across environments that share a standard Python API."
+  },
+  "tensorflow/tensorflow": {
+    "category": "Machine Learning Frameworks",
+    "description": "Train neural networks and export them for deployment on servers, browsers and mobile devices."
+  },
+  "pytorch/pytorch": {
+    "category": "Machine Learning Frameworks",
+    "description": "Build and train neural networks in Python with automatic differentiation and GPU acceleration.",
+    "license_url": "https://github.com/pytorch/pytorch/blob/main/LICENSE"
+  },
+  "scikit-learn/scikit-learn": {
+    "category": "Machine Learning Frameworks",
+    "description": "Combine preprocessing, model fitting and cross-validation in reproducible Python pipelines."
+  },
+  "jax-ml/jax": {
+    "category": "Machine Learning Frameworks",
+    "description": "Differentiate, vectorize and compile NumPy-style functions for CPUs, GPUs and TPUs."
+  },
+  "Trusted-AI/AIF360": {
+    "category": "Ethics, Safety & Alignment",
+    "description": "Measure disparities across demographic groups and compare bias mitigation methods in Python or R."
+  },
+  "UKGovernmentBEIS/inspect_ai": {
+    "category": "Ethics, Safety & Alignment",
+    "description": "Build reproducible evaluations of language models and agents with custom tasks and scoring functions."
+  },
+  "huggingface/alignment-handbook": {
+    "category": "Ethics, Safety & Alignment",
+    "description": "Fine-tune chat models on preference data with recipes for direct preference optimization."
+  },
+  "FoundationAgents/MetaGPT": {
+    "exclude_from": ["Large Language Models (LLMs)"]
+  },
+  "AstrBotDevs/AstrBot": {
+    "exclude_from": ["Large Language Models (LLMs)"]
+  },
+  "langchain-ai/langgraph": {
+    "exclude_from": ["Large Language Models (LLMs)"]
+  },
+  "Skyvern-AI/skyvern": {
+    "exclude_from": ["Computer Vision"]
+  },
+  "Evil0ctal/Douyin_TikTok_Download_API": {
+    "exclude_from": ["Audio & Speech Processing"]
+  },
+  "QwenAudio/CosyVoice": {
+    "exclude_from": ["MLOps & Data Engineering"]
+  },
+  "doccano/doccano": {
+    "exclude_from": ["Datasets & Training Data"]
+  },
+  "scikit-learn-contrib/imbalanced-learn": {
+    "exclude_from": ["Datasets & Training Data"]
+  },
+  "huggingface/evaluate": {
+    "exclude_from": ["Datasets & Training Data"]
+  },
+  "apache/brpc": {
+    "exclude_from": ["Machine Learning Frameworks"]
+  },
+  "k4yt3x/video2x": {
+    "exclude_from": ["Machine Learning Frameworks"]
+  },
+  "dotnet/machinelearning-samples": {
+    "exclude_from": ["Machine Learning Frameworks"]
+  },
+  "microsoft/MMdnn": {
+    "exclude_from": ["Machine Learning Frameworks"]
+  },
+  "Huanshere/VideoLingo": {
+    "exclude_from": ["Ethics, Safety & Alignment"]
+  },
+  "wasp-lang/wasp": {
+    "exclude_from": ["Ethics, Safety & Alignment"]
+  },
+  "Mail-0/Zero": {
+    "exclude_from": ["Ethics, Safety & Alignment"]
+  },
+  "sunnypilot/sunnypilot": {
+    "exclude_from": ["Ethics, Safety & Alignment"]
+  },
+  "microsoft/semantic-kernel": {
+    "exclude_from": ["Edge AI & Quantization"]
+  }
+}
