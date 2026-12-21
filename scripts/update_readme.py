@@ -288,6 +288,11 @@ def is_public_repo(repo: object) -> bool:
     )
 
 
+def is_explicitly_nonpublic(repo: dict[str, Any]) -> bool:
+    """Either field can rule out publication even when the other is missing."""
+    return repo.get("private") is True or repo.get("visibility") in ("private", "internal")
+
+
 def catalog_record(repo: dict[str, Any]) -> dict[str, Any]:
     """Keep the fields used to filter, render, and validate a public repository."""
     record = {
@@ -336,11 +341,13 @@ def eligibility_metadata_error(repo: dict[str, Any]) -> str | None:
 
 
 def validate_reviewed_record(repo: dict[str, Any], expected_name: str) -> None:
-    if repo.get("visibility") not in ("public", "private", "internal") or "private" not in repo:
+    if is_explicitly_nonpublic(repo):
+        return
+    if not is_public_repo(repo):
         raise GitHubRequestError("missing or invalid repository visibility")
     # A second lookup can identify a redirect as private. Resolve moves before
     # reporting a rename or checking metadata against the original name.
-    if not is_public_repo(repo) or repo["full_name"].casefold() != expected_name.casefold():
+    if repo["full_name"].casefold() != expected_name.casefold():
         return
     error = eligibility_metadata_error(repo)
     if error is not None:
@@ -362,7 +369,7 @@ def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> 
         return None
     if is_public_repo(repo):
         return repo
-    if repo.get("private") is True or repo.get("visibility") in ("private", "internal"):
+    if is_explicitly_nonpublic(repo):
         return {"full_name": repo["full_name"]}
     return None
 
@@ -874,7 +881,7 @@ def load_seed_candidates(
     fetched: dict[str, dict[str, Any] | None] = {}
     updates: dict[str, dict[str, Any] | None] = {}
     confirmed_names: set[str] = set()
-    complete_alias_targets: set[str] = set()
+    alias_completeness: dict[str, tuple[bool, bool]] = {}
     fresh_redirects: dict[str, str] = {}
     nonpublic: set[str] = set()
     print("Fetching seed repositories...")
@@ -906,15 +913,20 @@ def load_seed_candidates(
                 continue
             if category:
                 nominations.append((category, seed_key))
-                # Keep every nomination, but prefer a direct lookup or a complete
-                # response from another categorized alias over a partial one.
+                # Keep every nomination and always defer to a direct lookup.
                 if canonical != seed_key:
                     if canonical in confirmed_names:
                         continue
-                    if eligibility_metadata_error(repo) is None:
-                        complete_alias_targets.add(canonical)
-                    elif canonical in complete_alias_targets:
+                    # Compare required fields first. A description breaks ties
+                    # because Safety and Datasets use it to establish relevance.
+                    completeness = (
+                        eligibility_metadata_error(repo) is None,
+                        bool((repo.get("description") or "").strip()),
+                    )
+                    previous = alias_completeness.get(canonical)
+                    if previous is not None and completeness < previous:
                         continue
+                    alias_completeness[canonical] = completeness
                 updates[canonical] = repo
             else:
                 # A cache-only alias must not overwrite a categorized lookup.

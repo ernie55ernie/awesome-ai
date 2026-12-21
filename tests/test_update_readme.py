@@ -502,39 +502,43 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertEqual(self.get.call_count, 2)
         self.assert_catalog_unchanged()
 
-    def test_reviewed_redirect_to_nonpublic_repo_removes_both_names_without_logging_target(self):
+    def test_reviewed_nonpublic_repo_removes_stale_names_without_logging_target(self):
         self.curated_path.write_text(json.dumps({
             "old/repo": {"category": "Test category", "description": "Reviewed pick."}
         }), encoding="utf-8")
-        old = repository("OLD/Repo")
-        current = repository("New/Project")
         public = repository("other/public")
-        cache = json.loads(self.existing_data) | {"OLD/Repo": old, "New/Project": current}
-        for visibility in ("private", "internal"):
-            with self.subTest(visibility=visibility):
-                self.data_path.write_text(json.dumps(cache), encoding="utf-8")
-                target = repository(
-                    "NEW/project", visibility=visibility, private=visibility == "private"
-                )
-                self.get.side_effect = [
-                    github_response(200, target),
-                    search_response(old, current),
-                    search_response(public),
-                ]
-                log = StringIO()
-                with patch.multiple("sys", stdout=log, stderr=log):
-                    status = update_readme.main()
+        for name in ("OLD/Repo", "New/Project"):
+            stale = {key: repository(key) for key in ("OLD/Repo", name)}
+            cache = json.loads(self.existing_data) | stale
+            for fields in (
+                {"visibility": "private", "private": True},
+                {"visibility": "internal", "private": False},
+                {"visibility": "private"},
+                {"visibility": "internal"},
+                {"private": True},
+            ):
+                with self.subTest(name=name, fields=fields):
+                    self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                    target = {"full_name": name.upper()} | fields
+                    self.get.side_effect = [
+                        github_response(200, target),
+                        search_response(*stale.values()),
+                        search_response(public),
+                    ]
+                    log = StringIO()
+                    with patch.multiple("sys", stdout=log, stderr=log):
+                        status = update_readme.main()
 
-                self.assertNotIn("new/project", log.getvalue().casefold())
-                self.assertEqual(status, 0)
-                expected = json.loads(self.existing_data) | {"other/public": public}
-                self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
-                history = json.loads(self.history_path.read_bytes())
-                self.assertEqual(list(history.values()), [{"other/public": 500}])
-                readme = self.readme_path.read_text(encoding="utf-8").casefold()
-                self.assertIn("[other/public]", readme)
-                self.assertNotIn("old/repo", readme)
-                self.assertNotIn("new/project", readme)
+                    self.assertNotIn(name.casefold(), log.getvalue().casefold())
+                    self.assertEqual(status, 0)
+                    expected = json.loads(self.existing_data) | {"other/public": public}
+                    self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+                    history = json.loads(self.history_path.read_bytes())
+                    self.assertEqual(list(history.values()), [{"other/public": 500}])
+                    readme = self.readme_path.read_text(encoding="utf-8").casefold()
+                    self.assertIn("[other/public]", readme)
+                    for key in stale:
+                        self.assertNotIn(key.casefold(), readme)
 
     def test_failed_seed_lookup_does_not_log_nonpublic_reviewed_redirect_target(self):
         self.curated_path.write_text(json.dumps({
@@ -1231,19 +1235,28 @@ class UpdateReadmeTests(unittest.TestCase):
                         self.assertEqual(list(history.values()), [snapshot])
 
     def test_categorized_aliases_share_complete_metadata_in_either_order(self):
-        old = "https://github.com/old/repo | First"
-        other = "https://github.com/other/repo | Second"
-        complete = repository("New/Repo") | {"stargazers_count": 700}
-        with patch.object(update_readme, "CATEGORIES", {"First": [], "Second": []}):
-            for field in ("archived", "license", "pushed_at"):
-                incomplete = complete | {"stargazers_count": 900}
-                if field == "pushed_at":
-                    incomplete[field] = "invalid"
-                else:
-                    del incomplete[field]
+        datasets = "Datasets & Training Data"
+        safety = "Ethics, Safety & Alignment"
+        old = f"https://github.com/old/repo | {datasets}"
+        other = f"https://github.com/other/repo | {safety}"
+        complete = repository("New/Repo") | {
+            "stargazers_count": 700, "description": "Training dataset for AI safety",
+        }
+        partial = complete | {"stargazers_count": 900}
+        cases = {
+            "invalid push date": partial | {"pushed_at": "invalid"},
+            "null description": partial | {"description": None},
+            "blank description": partial | {"description": "   "},
+        }
+        for field in ("archived", "license", "description"):
+            missing = partial.copy()
+            del missing[field]
+            cases[f"missing {field}"] = missing
+        with patch.object(update_readme, "CATEGORIES", {datasets: [], safety: []}):
+            for case, incomplete in cases.items():
                 lookups = {old: complete, other: incomplete}
                 for order in ((old, other), (other, old)):
-                    with self.subTest(field=field, order=order):
+                    with self.subTest(case=case, order=order):
                         self.seed_sources_path.write_text("\n".join(order), encoding="utf-8")
                         self.data_path.write_bytes(self.existing_data)
                         self.redirects_path.unlink(missing_ok=True)
@@ -1255,8 +1268,8 @@ class UpdateReadmeTests(unittest.TestCase):
                         self.assertEqual(update_readme.main(), 0)
 
                         readme = self.readme_path.read_text(encoding="utf-8")
-                        first, second = readme.split("## First\n")[1].split("## Second\n")
-                        for section in (first, second):
+                        for category in (datasets, safety):
+                            section = readme.split(f"## {category}\n")[1].split("## ")[0]
                             self.assertEqual(section.count("[New/Repo]"), 1)
                             self.assertIn("⭐ 700", section)
                         expected = json.loads(self.existing_data) | {"New/Repo": complete}
