@@ -1185,6 +1185,51 @@ class UpdateReadmeTests(unittest.TestCase):
                         {"New/Repo": 700},
                     ])
 
+    def test_categorized_alias_defers_to_direct_seed_metadata_in_either_order(self):
+        direct = "https://github.com/new/repo | First"
+        alias = "https://github.com/old/repo | Second"
+        current = repository("New/Repo") | {"stargazers_count": 700}
+        stale = repository("NEW/repo")
+        incomplete = stale.copy()
+        del incomplete["archived"]
+        cases = {
+            "stale star count": (current, stale, {"New/Repo": 700}),
+            "incomplete alias": (current, incomplete, {"New/Repo": 700}),
+            "archived direct": (current | {"archived": True}, stale, {}),
+            "private alias": (current, stale | {"visibility": "private", "private": True}, {}),
+            "internal alias": (current, stale | {"visibility": "internal"}, {}),
+        }
+        with patch.object(update_readme, "CATEGORIES", {"First": [], "Second": []}):
+            for case, (record, redirected, snapshot) in cases.items():
+                lookups = {direct: record, alias: redirected}
+                for order in ((direct, alias), (alias, direct)):
+                    with self.subTest(case=case, order=order):
+                        self.seed_sources_path.write_text("\n".join(order), encoding="utf-8")
+                        self.data_path.write_bytes(self.existing_data)
+                        self.redirects_path.unlink(missing_ok=True)
+                        self.history_path.unlink(missing_ok=True)
+                        self.get.side_effect = [
+                            github_response(200, lookups[source]) for source in order
+                        ]
+
+                        self.assertEqual(update_readme.main(), 0)
+
+                        readme = self.readme_path.read_text(encoding="utf-8")
+                        first, second = readme.split("## First\n")[1].split("## Second\n")
+                        for section in (first, second):
+                            self.assertEqual(section.casefold().count("[new/repo]"), len(snapshot))
+                            if snapshot:
+                                self.assertIn("⭐ 700", section)
+                        expected = json.loads(self.existing_data)
+                        redirects = {}
+                        if redirected["visibility"] == "public":
+                            expected["New/Repo"] = record
+                            redirects["old/repo"] = "new/repo"
+                        self.assertEqual(update_readme.load_seed_redirects(), redirects)
+                        self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+                        history = json.loads(self.history_path.read_bytes())
+                        self.assertEqual(list(history.values()), [snapshot])
+
     def test_categorized_redirect_defers_to_reviewed_lookup_even_when_private(self):
         self.seed_sources_path.write_text(
             "https://github.com/old/repo | Test category\nhttps://github.com/other/alias\n",

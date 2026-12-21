@@ -888,8 +888,10 @@ def load_seed_candidates(
             if canonical != seed_key and canonical in reviewed_categories:
                 continue
             if category:
-                updates[canonical] = repo
                 nominations.append((category, seed_key))
+                # An alias can nominate another category without replacing a direct lookup.
+                if canonical == seed_key or canonical not in confirmed_names:
+                    updates[canonical] = repo
             else:
                 # A cache-only alias must not overwrite a categorized lookup.
                 updates.setdefault(canonical, repo)
