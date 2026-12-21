@@ -133,7 +133,7 @@ CATEGORY_SIGNALS = {
     "Ethics, Safety & Alignment": re.compile(
         r"\b(?:ai safety|ai alignment|align(?:ing)? (?:language )?models|"
         r"red[- ]team(?:ing)?|guardrails?|auditing|governance|safety[- ]net|"
-        r"prompt injection|jailbreaks?|fairness|interpretability|trustworthiness)\b", re.I
+        r"prompt injections?|jailbreaks?|fairness|interpretability|trustworthiness)\b", re.I
     ),
     "Datasets & Training Data": re.compile(r"\b(?:datasets?|corpus|corpora|training data)\b", re.I),
 }
@@ -317,27 +317,34 @@ def parse_push_time(pushed_at: object) -> dt.datetime | None:
     return last_push if last_push.tzinfo is not None else None
 
 
+def eligibility_metadata_error(repo: dict[str, Any]) -> str | None:
+    """Distinguish an incomplete public record from a known ineligible project."""
+    if repo.get("archived") is True:
+        return None
+
+    # catalog_record drops mistyped fields but preserves explicit nulls.
+    for field in ("archived", "name", "stargazers_count", "pushed_at", "license"):
+        if field not in repo:
+            return f"missing or invalid {field}"
+    if repo["name"].casefold() != repo["full_name"].rsplit("/", 1)[-1].casefold():
+        return "inconsistent repository name"
+    if repo["stargazers_count"] < 0:
+        return "negative stargazers_count"
+    if repo["pushed_at"] is not None and parse_push_time(repo["pushed_at"]) is None:
+        return "invalid pushed_at"
+    return None
+
+
 def validate_reviewed_record(repo: dict[str, Any], expected_name: str) -> None:
-    """Distinguish an incomplete catalog record from a known ineligible project."""
     if repo.get("visibility") not in ("public", "private", "internal") or "private" not in repo:
         raise GitHubRequestError("missing or invalid repository visibility")
     # A second lookup can identify a redirect as private. Resolve moves before
     # reporting a rename or checking metadata against the original name.
     if not is_public_repo(repo) or repo["full_name"].casefold() != expected_name.casefold():
         return
-    if repo.get("archived") is True:
-        return
-
-    # catalog_record drops mistyped fields but preserves explicit nulls.
-    for field in ("archived", "name", "stargazers_count", "pushed_at", "license"):
-        if field not in repo:
-            raise GitHubRequestError(f"missing or invalid {field}")
-    if repo["name"].casefold() != expected_name.rsplit("/", 1)[-1].casefold():
-        raise GitHubRequestError("inconsistent repository name")
-    if repo["stargazers_count"] < 0:
-        raise GitHubRequestError("negative stargazers_count")
-    if repo["pushed_at"] is not None and parse_push_time(repo["pushed_at"]) is None:
-        raise GitHubRequestError("invalid pushed_at")
+    error = eligibility_metadata_error(repo)
+    if error is not None:
+        raise GitHubRequestError(error)
 
 
 def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> dict[str, Any] | None:
@@ -867,6 +874,7 @@ def load_seed_candidates(
     fetched: dict[str, dict[str, Any] | None] = {}
     updates: dict[str, dict[str, Any] | None] = {}
     confirmed_names: set[str] = set()
+    complete_alias_targets: set[str] = set()
     fresh_redirects: dict[str, str] = {}
     nonpublic: set[str] = set()
     print("Fetching seed repositories...")
@@ -898,9 +906,16 @@ def load_seed_candidates(
                 continue
             if category:
                 nominations.append((category, seed_key))
-                # An alias can nominate another category without replacing a direct lookup.
-                if canonical == seed_key or canonical not in confirmed_names:
-                    updates[canonical] = repo
+                # Keep every nomination, but prefer a direct lookup or a complete
+                # response from another categorized alias over a partial one.
+                if canonical != seed_key:
+                    if canonical in confirmed_names:
+                        continue
+                    if eligibility_metadata_error(repo) is None:
+                        complete_alias_targets.add(canonical)
+                    elif canonical in complete_alias_targets:
+                        continue
+                updates[canonical] = repo
             else:
                 # A cache-only alias must not overwrite a categorized lookup.
                 updates.setdefault(canonical, repo)

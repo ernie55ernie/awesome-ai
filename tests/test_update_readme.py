@@ -1230,6 +1230,43 @@ class UpdateReadmeTests(unittest.TestCase):
                         history = json.loads(self.history_path.read_bytes())
                         self.assertEqual(list(history.values()), [snapshot])
 
+    def test_categorized_aliases_share_complete_metadata_in_either_order(self):
+        old = "https://github.com/old/repo | First"
+        other = "https://github.com/other/repo | Second"
+        complete = repository("New/Repo") | {"stargazers_count": 700}
+        with patch.object(update_readme, "CATEGORIES", {"First": [], "Second": []}):
+            for field in ("archived", "license", "pushed_at"):
+                incomplete = complete | {"stargazers_count": 900}
+                if field == "pushed_at":
+                    incomplete[field] = "invalid"
+                else:
+                    del incomplete[field]
+                lookups = {old: complete, other: incomplete}
+                for order in ((old, other), (other, old)):
+                    with self.subTest(field=field, order=order):
+                        self.seed_sources_path.write_text("\n".join(order), encoding="utf-8")
+                        self.data_path.write_bytes(self.existing_data)
+                        self.redirects_path.unlink(missing_ok=True)
+                        self.history_path.unlink(missing_ok=True)
+                        self.get.side_effect = [
+                            github_response(200, lookups[source]) for source in order
+                        ]
+
+                        self.assertEqual(update_readme.main(), 0)
+
+                        readme = self.readme_path.read_text(encoding="utf-8")
+                        first, second = readme.split("## First\n")[1].split("## Second\n")
+                        for section in (first, second):
+                            self.assertEqual(section.count("[New/Repo]"), 1)
+                            self.assertIn("⭐ 700", section)
+                        expected = json.loads(self.existing_data) | {"New/Repo": complete}
+                        self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+                        self.assertEqual(update_readme.load_seed_redirects(), {
+                            "old/repo": "new/repo", "other/repo": "new/repo",
+                        })
+                        history = json.loads(self.history_path.read_bytes())
+                        self.assertEqual(list(history.values()), [{"New/Repo": 700}])
+
     def test_search_uses_direct_seed_metadata_across_categories_after_redirect(self):
         self.seed_sources_path.write_text(
             "https://github.com/new/repo | First\nhttps://github.com/old/repo | Second\n",
@@ -1878,9 +1915,18 @@ class DiscoveryTests(unittest.TestCase):
     def test_category_relevance_filters_false_matches_before_ranking(self):
         for category, wrong, right in [
             ("Ethics, Safety & Alignment", "AI video subtitle alignment", "AI safety evaluations"),
+            ("Ethics, Safety & Alignment", "Prompt templates", "Detect prompt injection."),
+            (
+                "Ethics, Safety & Alignment",
+                "Prevent SQL injections",
+                "Superagent protects your AI applications against prompt injections, data leaks, "
+                "and harmful outputs.",
+            ),
             ("Datasets & Training Data", "Annotate training examples", "Speech corpus for ASR"),
         ]:
-            with self.subTest(category=category), patch.object(update_readme, "CATEGORY_LIMIT", 1):
+            with self.subTest(category=category, right=right), patch.object(
+                update_readme, "CATEGORY_LIMIT", 1
+            ):
                 candidates = [
                     repository("owner/popular") | {"description": wrong, "stargazers_count": 5000},
                     repository("owner/relevant") | {"description": right},
