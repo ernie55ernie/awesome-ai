@@ -1230,6 +1230,42 @@ class UpdateReadmeTests(unittest.TestCase):
                         history = json.loads(self.history_path.read_bytes())
                         self.assertEqual(list(history.values()), [snapshot])
 
+    def test_search_uses_direct_seed_metadata_across_categories_after_redirect(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/new/repo | First\nhttps://github.com/old/repo | Second\n",
+            encoding="utf-8",
+        )
+        categories = {"First": ["first"], "Second": ["second"], "Third": ["third"]}
+        redirected = repository("New/Repo")
+        stale = repository("NEW/repo")
+        for archived in (False, True):
+            with self.subTest(archived=archived), patch.object(
+                update_readme, "CATEGORIES", categories
+            ):
+                direct = redirected | {"stargazers_count": 700, "archived": archived}
+                self.data_path.write_bytes(self.existing_data)
+                self.redirects_path.unlink(missing_ok=True)
+                self.history_path.unlink(missing_ok=True)
+                self.get.side_effect = [
+                    github_response(200, direct), github_response(200, redirected),
+                    search_response(stale), search_response(), search_response(stale),
+                ]
+
+                self.assertEqual(update_readme.main(), 0)
+
+                readme = self.readme_path.read_text(encoding="utf-8")
+                for category in categories:
+                    section = readme.split(f"## {category}\n")[1].split("## ")[0]
+                    self.assertEqual(section.count("- ["), 0 if archived else 1)
+                    if not archived:
+                        self.assertIn("[New/Repo](https://github.com/New/Repo)", section)
+                        self.assertIn("⭐ 700", section)
+                expected = json.loads(self.existing_data) | {"New/Repo": direct}
+                self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+                self.assertEqual(update_readme.load_seed_redirects(), {"old/repo": "new/repo"})
+                history = json.loads(self.history_path.read_bytes())
+                self.assertEqual(list(history.values()), [{} if archived else {"New/Repo": 700}])
+
     def test_categorized_redirect_defers_to_reviewed_lookup_even_when_private(self):
         self.seed_sources_path.write_text(
             "https://github.com/old/repo | Test category\nhttps://github.com/other/alias\n",
@@ -1616,6 +1652,27 @@ class UpdateReadmeTests(unittest.TestCase):
 
         expected = json.loads(self.existing_data) | {"New/Project": found, "old/repo": found}
         self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+
+    def test_search_can_refresh_a_redirect_when_the_direct_seed_lookup_fails(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/new/repo | Test category\n"
+            "https://github.com/old/repo | Test category\n",
+            encoding="utf-8",
+        )
+        found = repository("New/Repo") | {"stargazers_count": 950}
+        self.get.side_effect = [
+            github_response(404, {}),
+            github_response(200, repository("new/repo")),
+            search_response(found),
+            search_response(),
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+
+        expected = json.loads(self.existing_data) | {"New/Repo": found}
+        self.assertEqual(json.loads(self.data_path.read_bytes()), expected)
+        history = json.loads(self.history_path.read_bytes())
+        self.assertEqual(list(history.values()), [{"New/Repo": 950}])
 
     def test_categorized_seeds_compete_with_search_results(self):
         curated = repository("seed/curated") | {"stargazers_count": 900}

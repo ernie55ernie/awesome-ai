@@ -27,6 +27,7 @@ import tempfile
 import textwrap
 import time
 from contextlib import ExitStack
+from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
@@ -831,12 +832,20 @@ def merge_seed_redirects(
     return resolve_seed_redirects(links, active_seeds | confirmed)
 
 
+@dataclass
+class SeedCandidates:
+    by_category: dict[str, list[dict[str, Any]]]
+    redirects: dict[str, str]
+    suppressed_names: set[str]
+    direct_targets: dict[str, dict[str, Any]]
+
+
 def load_seed_candidates(
     local_data: dict[str, Any],
     rules: dict[str, dict[str, Any]],
     sources: list[tuple[str, str]] | None = None,
-) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str], set[str]]:
-    """Return candidates, all reachable public redirects and names to suppress this refresh."""
+) -> SeedCandidates:
+    """Resolve seed nominations and metadata before processing search results."""
     reviewed_categories = {
         key: rule["category"] for key, rule in rules.items() if "category" in rule
     }
@@ -913,6 +922,9 @@ def load_seed_candidates(
     for name in nonpublic:
         updates[name] = None
 
+    categorized = {name.casefold() for name, category in sources if category}
+    direct_names = categorized & confirmed_names
+    direct_targets = {}
     redirects = {}
     # Keep weekly comparisons deterministic if several old names share a destination.
     for alias, target in sorted(resolved.items()):
@@ -922,6 +934,8 @@ def load_seed_candidates(
         # An intermediate name can carry an exclusion or a weekly baseline.
         redirects[alias] = target
         current = updates.get(target)
+        if alias in categorized and target in direct_names and current is not None:
+            direct_targets[target] = current
         if alias in reviewed_categories:
             if current is None:
                 raise GitHubRequestError("Could not verify the new name of a reviewed project")
@@ -945,8 +959,13 @@ def load_seed_candidates(
             seeds_by_category.setdefault(category, []).append(current)
 
     update_repository_cache(local_data, updates, sources)
-    # Stale search hits must not restore discarded aliases before their next direct lookup.
-    return seeds_by_category, redirects, nonpublic.union(resolved)
+    return SeedCandidates(
+        by_category=seeds_by_category,
+        redirects=redirects,
+        # Stale search hits must not restore discarded aliases before their next lookup.
+        suppressed_names=nonpublic.union(resolved),
+        direct_targets=direct_targets,
+    )
 
 
 def main() -> int:
@@ -960,9 +979,7 @@ def main() -> int:
         history = load_history(history_path, today)
         local_data = load_local_data()
         sources = read_seed_sources()
-        seeds_by_category, redirects, suppressed_names = load_seed_candidates(
-            local_data, rules, sources
-        )
+        seeds = load_seed_candidates(local_data, rules, sources)
     except (GitHubRequestError, ValueError, OSError) as exc:
         print(f"Could not prepare catalog: {exc}. Kept the existing files.", file=sys.stderr)
         return 1
@@ -990,19 +1007,25 @@ def main() -> int:
                 return 1
             for repo in results:
                 key = repo["full_name"].casefold()
-                if key in suppressed_names or "category" in rules.get(key, {}):
+                if key in seeds.suppressed_names or "category" in rules.get(key, {}):
                     continue
+                # Search can suggest a new category without replacing the direct record.
+                repo = seeds.direct_targets.get(key, repo)
                 search_updates[key] = repo
                 category_repos.append(repo)
 
-        category_repos.extend(seeds_by_category.get(cat, []))
-        categories_data[cat] = rank_category(cat, category_repos, rules, activity_cutoff, redirects)
+        category_repos.extend(seeds.by_category.get(cat, []))
+        categories_data[cat] = rank_category(
+            cat, category_repos, rules, activity_cutoff, seeds.redirects
+        )
 
     update_repository_cache(local_data, search_updates, sources)
-    weekly = weekly_discovery(categories_data, history, today, redirects)
+    weekly = weekly_discovery(categories_data, history, today, seeds.redirects)
     md_content = generate_markdown(categories_data, today=today, weekly=weekly)
     active_seeds = {name.casefold() for name, _ in sources}
-    seed_redirects = {name: target for name, target in redirects.items() if name in active_seeds}
+    seed_redirects = {
+        name: target for name, target in seeds.redirects.items() if name in active_seeds
+    }
     try:
         publish_catalog(local_data, history, md_content, seed_redirects)
     except OSError as exc:
