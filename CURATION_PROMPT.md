@@ -58,7 +58,7 @@ The updater refreshes reviewed projects directly from GitHub. It applies the pub
 
 If GitHub returns too little information to determine a reviewed project's eligibility, the updater stops and keeps the last published files. Archived projects drop out of the published list. If a direct lookup or a redirect identifies a repository as private or internal, the updater excludes it for that refresh even if another lookup reports it as public.
 
-When GitHub redirects a seed, category exclusions under both the old and current names apply to the project. The updater records public redirects for active seeds in [seed_redirects.json](data/seed_redirects.json). If an optional seed lookup fails, the updater keeps using its last known redirect for exclusions and weekly comparisons. A successful lookup replaces that mapping. Removing the seed or confirming a private destination clears it.
+When GitHub redirects a seed, category exclusions under both the old and current names apply to the project. The updater records public redirects for active seeds in [seed_redirects.json](data/seed_redirects.json). If an optional seed lookup fails, the updater keeps its last known redirect for exclusions and weekly comparisons, even when another seed points to that name. A successful direct lookup can replace the mapping. Removing the seed or confirming a private or internal destination clears it. Cached metadata alone cannot qualify a project for ranking.
 
 If separate lookups catch different stages of a move, the updater ranks the final public repository in each eligible category suggested by those seeds. It saves only the final destination for each active seed. If any intermediate name is private or internal, the updater excludes the final repository and all aliases that lead to it for that refresh.
 
@@ -66,7 +66,7 @@ After several moves, the updater follows cached redirects through intermediate n
 
 If redirects form a loop, the updater clears the loop and any aliases leading into it. It ignores search results for those names during that refresh so it can retry the active URLs on the next run.
 
-The updater checks visibility across all seed lookups before reporting a reviewed project's new name. If the final destination is public, update the project's entry in `curated.json` before the refresh can proceed. For a private or internal destination, the updater clears every name on the confirmed path from the cache, including intermediate names. It ignores stale search results for those names and keeps the destination out of the logs.
+The updater checks visibility across all seed lookups before reporting a reviewed project's new name. Retry and failure messages omit repository names while visibility is unknown. If the final destination is public, update the project's entry in `curated.json` before the refresh can proceed. For a private or internal destination, the updater clears every name on the confirmed path from the cache, including intermediate names. It ignores stale search results for those names and keeps the destination out of the logs.
 
 ## Reviewed exceptions
 

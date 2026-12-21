@@ -271,7 +271,9 @@ def github_get(
             break
         if delay > GITHUB_MAX_RETRY_DELAY:
             raise error_type(f"{reason} requires a {delay:.0f}s wait, exceeding the retry limit")
-        print(f"GitHub request to {path} failed ({reason}). Retrying in {delay:.1f}s.", file=sys.stderr)
+        # A later lookup can identify this repository as private.
+        operation = "search" if search else "repository lookup"
+        print(f"GitHub {operation} failed ({reason}). Retrying in {delay:.1f}s.", file=sys.stderr)
         time.sleep(delay)
 
     raise error_type(f"{reason} after {attempt} attempt(s)")
@@ -347,8 +349,8 @@ def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> 
         raise
     except GitHubRequestError as exc:
         if reviewed:
-            raise GitHubRequestError(f"Could not refresh reviewed project {owner}/{name}: {exc}") from exc
-        print(f"Skipping seed {owner}/{name} ({exc}).", file=sys.stderr)
+            raise GitHubRequestError(f"Could not refresh a reviewed project ({exc})") from exc
+        print(f"Skipping optional seed ({exc}).", file=sys.stderr)
         return None
     if is_public_repo(repo):
         return repo
@@ -727,7 +729,8 @@ def read_seed_sources() -> list[tuple[str, str]]:
     sources = []
     if not SEED_SOURCES_PATH.exists():
         return sources
-    for line in SEED_SOURCES_PATH.read_text(encoding="utf-8").splitlines():
+    lines = SEED_SOURCES_PATH.read_text(encoding="utf-8").splitlines()
+    for line_number, line in enumerate(lines, start=1):
         source, separator, category = line.partition("|")
         if source.lstrip().startswith("#"):
             continue
@@ -739,7 +742,7 @@ def read_seed_sources() -> list[tuple[str, str]]:
         full_name = f"{owner}/{name}"
         category = category.strip()
         if separator and category not in CATEGORIES:
-            print(f"Skipping seed {full_name} with unknown category {category!r}.", file=sys.stderr)
+            print(f"Skipping seed on line {line_number} with unknown category.", file=sys.stderr)
             continue
         sources.append((full_name, category))
     return sources
@@ -853,7 +856,8 @@ def load_seed_candidates(
 
     nominations: list[tuple[str, str]] = []
     fetched: dict[str, dict[str, Any] | None] = {}
-    updates: dict[str, dict[str, Any] | None] = dict.fromkeys(reviewed_categories)
+    updates: dict[str, dict[str, Any] | None] = {}
+    confirmed_names: set[str] = set()
     fresh_redirects: dict[str, str] = {}
     nonpublic: set[str] = set()
     print("Fetching seed repositories...")
@@ -864,19 +868,18 @@ def load_seed_candidates(
 
         if seed_key not in fetched:
             owner, name = full_name.split("/")
-            try:
-                fetched[seed_key] = fetch_github_repo_info(
-                    owner, name, reviewed=seed_key in reviewed_categories
-                )
-            except GitHubRateLimitError as exc:
-                raise GitHubRateLimitError(f"{full_name} ({exc})") from exc
+            fetched[seed_key] = fetch_github_repo_info(
+                owner, name, reviewed=seed_key in reviewed_categories
+            )
             time.sleep(1)
 
         repo = fetched[seed_key]
         if repo:
             canonical = repo["full_name"].casefold()
             cached_names.update((seed_key, canonical))
-            if canonical != seed_key:
+            if canonical == seed_key:
+                confirmed_names.add(seed_key)
+            else:
                 fresh_redirects[seed_key] = canonical
             if not is_public_repo(repo):
                 nonpublic.add(canonical)
@@ -891,12 +894,11 @@ def load_seed_candidates(
                 # A cache-only alias must not overwrite a categorized lookup.
                 updates.setdefault(canonical, repo)
 
-    # A fresh redirect can confirm a cached path even when the reviewed name
-    # already has a placeholder in updates.
-    observed_names = updates.keys() | nonpublic
+    # Only a direct lookup can confirm that a name no longer redirects.
+    # Another seed returning that name must not erase its saved destination.
     cached_links = {
         key: target for key, target in fallback_targets.items()
-        if key != target and (key not in observed_names or key in fresh_redirects)
+        if key != target and key not in confirmed_names
     }
     active_seeds = {name.casefold() for name, _ in sources} | fresh_redirects.keys()
     resolved = merge_seed_redirects(cached_links, fresh_redirects, active_seeds)
@@ -917,25 +919,26 @@ def load_seed_candidates(
             continue
         # An intermediate name can carry an exclusion or a weekly baseline.
         redirects[alias] = target
-        if alias not in active_seeds:
-            continue
-        if alias in fresh_redirects:
-            current = updates[target]
-            if alias in reviewed_categories and current is not None:
-                raise GitHubRequestError(
-                    f"Could not refresh reviewed project {alias}: "
-                    f"update the reviewed name to {current['full_name']}"
-                )
-            updates[alias] = current
-        elif alias in cached_targets and cached_targets[alias] != target:
-            # Replace legacy copies of intermediate repositories with the final record.
-            updates[alias] = updates.get(target, cached_records.get(target))
+        current = updates.get(target)
+        if alias in reviewed_categories:
+            if current is None:
+                raise GitHubRequestError("Could not verify the new name of a reviewed project")
+            raise GitHubRequestError(
+                f"Could not refresh reviewed project {alias}: "
+                f"update the reviewed name to {current['full_name']}"
+            )
+        if alias not in fresh_redirects and cached_targets.get(alias) == target:
+            # Ignore an incoming alias's stale record without dropping an
+            # existing URL-only copy while its direct lookup is unavailable.
+            updates.pop(alias, None)
+        else:
+            updates[alias] = current or cached_records.get(target)
 
-    # A later lookup may move the same project again. Rank each successful
-    # nomination using the final public record shared with the cache.
+    # Cached metadata can keep an alias in sync, but only a fresh record for
+    # the final name can qualify a nomination for this refresh.
     seeds_by_category: dict[str, list[dict[str, Any]]] = {}
     for category, seed_key in nominations:
-        current = updates[seed_key]
+        current = updates.get(redirects.get(seed_key, seed_key))
         if current is not None:
             seeds_by_category.setdefault(category, []).append(current)
 
