@@ -26,6 +26,7 @@ import sys
 import tempfile
 import textwrap
 import time
+from collections import Counter
 from contextlib import ExitStack
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
@@ -84,12 +85,17 @@ CATEGORIES: dict[str, list[str]] = {
         'generative video stars:>500 fork:false archived:false',
     ],
     "AI Agents & Frameworks": [
-        'autonomous agents stars:>500 fork:false archived:false',
-        'ai agent framework stars:>500 fork:false archived:false',
+        '"agent framework" in:description stars:>500 fork:false archived:false',
+        '"coding agent" in:description stars:>500 fork:false archived:false',
+    ],
+    "RAG & Vector Systems": [
+        '"retrieval-augmented generation" in:description stars:>500 fork:false archived:false',
+        'topic:vector-database stars:>500 fork:false archived:false',
     ],
     "MLOps & Data Engineering": [
-        'mlops stars:>500 fork:false archived:false',
-        'model deployment stars:>500 fork:false archived:false',
+        '"mlops" in:description stars:>500 fork:false archived:false',
+        '"model serving" in:description stars:>500 fork:false archived:false',
+        '"data pipelines" in:description stars:>500 fork:false archived:false',
     ],
     "Datasets & Training Data": [
         'topic:dataset topic:large-language-models stars:>100 fork:false archived:false',
@@ -106,8 +112,8 @@ CATEGORIES: dict[str, list[str]] = {
         'topic:ai-safety stars:>100 fork:false archived:false',
     ],
     "Edge AI & Quantization": [
-        'model quantization stars:>100 fork:false archived:false',
-        'edge ai stars:>100 fork:false archived:false',
+        '"quantization" in:description stars:>100 fork:false archived:false',
+        'topic:edge-ai stars:>100 fork:false archived:false',
     ]
 }
 
@@ -121,6 +127,7 @@ NEGATIVE_KEYWORDS = {
 CATEGORY_LIMIT = 10
 QUERY_RESULT_LIMIT = 10
 WEEKLY_LIMIT = 5
+WEEKLY_CATEGORY_LIMIT = 2
 WEEKLY_DAYS = 7
 MAX_BASELINE_AGE = 9
 MIN_STARS = 100
@@ -128,8 +135,27 @@ ACTIVITY_WINDOW_DAYS = 365
 UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
-# Topic matches alone can refer to unrelated uses of "alignment" or "data".
+# Require a description that supports the category for ambiguous search and seed matches.
 CATEGORY_SIGNALS = {
+    "AI Agents & Frameworks": re.compile(
+        r"\b(?:multi[- ]agents?|agent(?:ic)? (?:framework|harness|orchestrator|runtime|sdk|toolkit)s?|"
+        r"agent orchestration|build(?:ing)? (?:ai )?agents|autonomous (?:ai )?agents?|"
+        r"(?<!for )(?<!your )coding agent)\b", re.I
+    ),
+    "RAG & Vector Systems": re.compile(
+        r"\b(?:retrieval[- ]augmented generation|(?:graph[- ]?)?rag (?:engine|framework|pipeline|server|system)s?|"
+        r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
+    ),
+    "MLOps & Data Engineering": re.compile(
+        r"\b(?:mlops|llmops|model (?:serving|deployments?|monitoring|registry)|"
+        r"experiment tracking|feature stores?|data (?:pipelines?|ingestion|orchestration|"
+        r"observability|versioning|quality)|workflow orchestration|etl)\b", re.I
+    ),
+    "Edge AI & Quantization": re.compile(
+        r"\b(?:quanti[sz](?:ation|ed?|ing)|gguf|gptq|awq|tinyml|mobile inference|"
+        r"on[- ]device (?:ai|ml|inference|models?|llms?)|device[- ]native (?:foundation )?models?|"
+        r"(?<!cutting[- ])edge (?:ai|devices?|inference))\b", re.I
+    ),
     "Ethics, Safety & Alignment": re.compile(
         r"\b(?:ai safety|ai alignment|align(?:ing)? (?:language )?models|"
         r"red[- ]team(?:ing)?|guardrails?|auditing|governance|safety[- ]net|"
@@ -603,6 +629,46 @@ def load_history(path: Path, today: dt.date) -> dict[str, dict[str, int]]:
     return recent
 
 
+def category_link(category: str) -> str:
+    # GitHub keeps one hyphen per space, including around removed punctuation.
+    anchor = re.sub(r"[^\w-]", "", category.strip().lower().replace(" ", "-"))
+    return f"[{category}](#{anchor})"
+
+
+WeeklyProjects = dict[str, tuple[str, dict[str, Any]]]
+
+
+def weekly_highlights(ranked: list[str], projects: WeeklyProjects) -> list[str]:
+    """Favor the first two per category, then fill spare slots in rank order."""
+    counts = Counter()
+    preferred, overflow = [], []
+    for key in ranked:
+        category, _ = projects[key]
+        counts[category] += 1
+        if counts[category] <= WEEKLY_CATEGORY_LIMIT:
+            preferred.append(key)
+        else:
+            overflow.append(key)
+    selected = set((preferred + overflow)[:WEEKLY_LIMIT])
+    return [key for key in ranked if key in selected]
+
+
+def additions_table(keys: list[str], projects: WeeklyProjects) -> list[str]:
+    lines = [
+        "| Project | Category | What it does | Stars |",
+        "| --- | --- | --- | ---: |",
+    ]
+    for key in keys:
+        category, repo = projects[key]
+        summary = textwrap.shorten(repo.get("description") or "No description", 150, placeholder="…")
+        summary = summary.replace("|", r"\|").replace("<", "&lt;").replace(">", "&gt;")
+        lines.append(
+            f"| [{repo['full_name']}]({repo['html_url']}) | {category_link(category)} "
+            f"| {summary} | {repo['stargazers_count']:,} |"
+        )
+    return lines + [""]
+
+
 def weekly_discovery(
     categories_data: dict[str, list[dict[str, Any]]],
     history: dict[str, dict[str, int]],
@@ -610,7 +676,7 @@ def weekly_discovery(
     redirects: dict[str, str] | None = None,
 ) -> list[str]:
     """Record only published projects, counting cross-listed repositories once."""
-    projects = {}
+    projects: WeeklyProjects = {}
     for category, repos in categories_data.items():
         for repo in repos:
             projects.setdefault(repo["full_name"].casefold(), (category, repo))
@@ -627,15 +693,15 @@ def weekly_discovery(
     for old, current in (redirects or {}).items():
         if old in previous:
             previous.setdefault(current, previous[old])
-    gains = []
+    gains = {}
     additions = []
     for key, (_, repo) in projects.items():
         if key not in previous:
-            additions.append(repo)
+            additions.append(key)
         else:
             gain = repo["stargazers_count"] - previous[key]
             if gain > 0:
-                gains.append((gain, key))
+                gains[key] = gain
 
     days = (today - dt.date.fromisoformat(baseline)).days
     lines = [
@@ -645,6 +711,12 @@ def weekly_discovery(
         f"{len(projects) - len(additions)} projects appeared on both lists.",
         "",
     ]
+    if max(len(gains), len(additions)) > WEEKLY_LIMIT:
+        lines.extend([
+            f"Each preview highlights up to {WEEKLY_LIMIT} projects, "
+            f"with at most {WEEKLY_CATEGORY_LIMIT} per category when possible.",
+            "",
+        ])
     if gains:
         lines.extend([
             "### Biggest star gains",
@@ -652,33 +724,37 @@ def weekly_discovery(
             f"| Project | Category | Stars | {days}-day gain |",
             "| --- | --- | ---: | ---: |",
         ])
-        gains.sort(key=lambda pair: (-pair[0], pair[1]))
-        for gain, key in gains[:WEEKLY_LIMIT]:
+        ranked = sorted(gains, key=lambda key: (-gains[key], key))
+        for key in weekly_highlights(ranked, projects):
             category, repo = projects[key]
             lines.append(
-                f"| [{repo['full_name']}]({repo['html_url']}) | {category} "
-                f"| {repo['stargazers_count']:,} | +{gain:,} |"
+                f"| [{repo['full_name']}]({repo['html_url']}) | {category_link(category)} "
+                f"| {repo['stargazers_count']:,} | +{gains[key]:,} |"
             )
         lines.append("")
     if additions:
         # Surface smaller projects among the newly listed or returning entries.
-        additions.sort(key=lambda repo: (repo["stargazers_count"], repo["full_name"].casefold()))
+        additions.sort(key=lambda key: (projects[key][1]["stargazers_count"], key))
+        preview = weekly_highlights(additions, projects)
         lines.extend([
             "### New to the list",
             "",
-            f"Showing {min(WEEKLY_LIMIT, len(additions))} of {len(additions)} new or returning "
+            f"Showing {len(preview)} of {len(additions)} new or returning "
             f"projects since {baseline}, starting with the fewest stars.",
             "",
-            "| Project | What it does | Stars |",
-            "| --- | --- | ---: |",
+            *additions_table(preview, projects),
         ])
-        for repo in additions[:WEEKLY_LIMIT]:
-            summary = textwrap.shorten(repo.get("description") or "No description", 150, placeholder="…")
-            summary = summary.replace("|", r"\|")
-            lines.append(
-                f"| [{repo['full_name']}]({repo['html_url']}) | {summary} | {repo['stargazers_count']:,} |"
-            )
-        lines.append("")
+        if len(additions) > len(preview):
+            # Stable sort keeps the least-starred projects first within each category.
+            additions.sort(key=lambda key: projects[key][0])
+            lines.extend([
+                "<details>",
+                f"<summary>Browse all {len(additions)} new or returning projects by category</summary>",
+                "",
+                *additions_table(additions, projects),
+                "</details>",
+                "",
+            ])
     if not gains and not additions:
         lines.extend(["No positive star gains or new entries in this period.", ""])
     return lines
@@ -695,7 +771,7 @@ def generate_markdown(
     md = [
         "# Awesome AI",
         "",
-        "Find AI tools, frameworks and datasets by task. The catalog updates daily with "
+        "Find AI tools, frameworks and datasets [by task](#contents). The catalog updates daily with "
         "reviewed picks and GitHub search results.",
         "",
         f"> Last Updated: {today} (UTC)",
@@ -705,10 +781,8 @@ def generate_markdown(
         ""
     ]
     
-    for cat in CATEGORIES.keys():
-        # GitHub keeps one hyphen per space, including around removed punctuation.
-        anchor = re.sub(r"[^\w-]", "", cat.strip().lower().replace(" ", "-"))
-        md.append(f"- [{cat}](#{anchor})")
+    for cat in CATEGORIES:
+        md.append(f"- {category_link(cat)}")
     
     md.append("")
     

@@ -199,7 +199,7 @@ class UpdateReadmeTests(unittest.TestCase):
                     excluded, allowed = catalog.split("## Allowed\n")
                     self.assertNotIn("[New/Project]", excluded)
                     self.assertIn("[New/Project]", allowed)
-                    self.assertIn("| Allowed | 500 | +50 |", weekly)
+                    self.assertIn("| [Allowed](#allowed) | 500 | +50 |", weekly)
                     redirects = dict.fromkeys(order, "new/project")
                     self.assertEqual(update_readme.load_seed_redirects(), redirects)
                     stored = json.loads(self.data_path.read_bytes())
@@ -268,7 +268,7 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertNotIn(f"[{name}]", excluded)
                     self.assertIn(f"[{name}]", allowed)
                     self.assertIn(
-                        f"[{name}]({target['html_url']}) | Allowed | 500 | +50 |", weekly
+                        f"[{name}]({target['html_url']}) | [Allowed](#allowed) | 500 | +50 |", weekly
                     )
                     self.assertNotIn("### New to the list", weekly)
                     expected_cache = {name: target}
@@ -1618,7 +1618,7 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertNotIn("old/repo", readme.casefold())
                     public = visibility == "public"
                     if public:
-                        self.assertIn("| Allowed | 500 | +50 |", readme)
+                        self.assertIn("| [Allowed](#allowed) | 500 | +50 |", readme)
                         catalog = readme.split("## Contents")[1]
                         excluded, allowed = catalog.split("## Allowed\n")
                         self.assertNotIn("[New/Repo]", excluded)
@@ -1738,7 +1738,7 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertNotIn("[New/Repo]", excluded)
         self.assertEqual(allowed.count("[New/Repo]"), 1)
         self.assertNotIn("old/repo", readme.casefold())
-        self.assertIn("| Allowed | 600 | +150 |", weekly)
+        self.assertIn("| [Allowed](#allowed) | 600 | +150 |", weekly)
         self.assertNotIn("### New to the list", weekly)
         history["2026-06-15"] = {"New/Repo": 600}
         self.assertEqual(json.loads(self.history_path.read_bytes()), history)
@@ -2022,6 +2022,16 @@ class DiscoveryTests(unittest.TestCase):
                 "and harmful outputs.",
             ),
             ("Datasets & Training Data", "Annotate training examples", "Speech corpus for ASR"),
+            ("AI Agents & Frameworks", "HTTP user-agent parser", "Multi-agent framework"),
+            ("AI Agents & Frameworks", "Design tools for your coding agent", "AI agent toolkit"),
+            ("AI Agents & Frameworks", "Skills for coding agents", "Coding agent for your terminal"),
+            ("MLOps & Data Engineering", "Machine learning for JavaScript", "Model serving on GPUs"),
+            ("MLOps & Data Engineering", "Train a speech model", "Schedule data pipelines"),
+            ("Edge AI & Quantization", "Note taking with cutting-edge AI", "On-device inference"),
+            ("Edge AI & Quantization", "Edge browser assistant", "Post-training quantization"),
+            ("Edge AI & Quantization", "Edge native messaging", "Device-native foundation models"),
+            ("RAG & Vector Systems", "Vector graphics editor", "Vector database with filters"),
+            ("RAG & Vector Systems", "Rag doll simulator", "Retrieval-augmented generation"),
         ]:
             with self.subTest(category=category, right=right), patch.object(
                 update_readme, "CATEGORY_LIMIT", 1
@@ -2034,6 +2044,23 @@ class DiscoveryTests(unittest.TestCase):
                     category, candidates, {}, datetime.now(timezone.utc) - timedelta(days=365)
                 )
                 self.assertEqual(selected, [candidates[1]])
+
+    def test_reviewed_category_overrides_automatic_matches_but_not_eligibility(self):
+        category = "RAG & Vector Systems"
+        cutoff = datetime.now(timezone.utc) - timedelta(days=365)
+        repo = repository("owner/tool") | {"description": "Build data pipelines"}
+        rules = {"owner/tool": {"category": category, "description": "Index documents."}}
+        self.assertEqual(update_readme.rank_category(category, [repo], {}, cutoff), [])
+        self.assertEqual(
+            update_readme.rank_category(category, [repo], rules, cutoff),
+            [repo | rules["owner/tool"]],
+        )
+        self.assertEqual(
+            update_readme.rank_category("MLOps & Data Engineering", [repo], rules, cutoff), []
+        )
+        self.assertEqual(
+            update_readme.rank_category(category, [repo | {"archived": True}], rules, cutoff), []
+        )
 
     def test_weekly_gains_compare_shared_projects_once_and_separate_additions(self):
         today = datetime(2026, 1, 2).date()
@@ -2060,10 +2087,57 @@ class DiscoveryTests(unittest.TestCase):
         self.assertLess(gains.index("Owner/Alpha"), gains.index("owner/beta"))
         self.assertNotIn("owner/new", gains)
         self.assertIn("owner/new", additions)
+        self.assertIn("[Second](#second)", additions)
+        self.assertNotIn("<details>", additions)
         self.assertIn(r"Read A \| B from a file.", additions)
         for name in ("owner/missing", "owner/same", "owner/falling", "owner/alpha"):
             self.assertNotIn(name, gains + additions)
         self.assertEqual(len(history["2026-01-02"]), 5)
+
+    def test_weekly_previews_diversify_independently_and_list_all_additions_by_category(self):
+        today = datetime(2026, 1, 2).date()
+        previous = {}
+        current = {"Datasets & Training Data": [], "Agents": [], "Vision": []}
+        for i, category in enumerate(["Datasets & Training Data"] * 4 + ["Agents"] * 2 + ["Vision"]):
+            previous[f"old/p{i}"] = 100 + i  # All have 500 stars now.
+            current[category].extend([
+                repository(f"old/p{i}"),
+                repository(f"new/p{i}") | {"stargazers_count": 200 + i},
+            ])
+        current["Vision"].append(repository("NEW/p0"))  # Count the first listing only.
+        current["Agents"][-1]["description"] = "Look up A | B\n</details>"
+        lines = update_readme.weekly_discovery(current, {"2025-12-26": previous}, today)
+        previews, full = "\n".join(lines).split("<details>")
+        gains, additions = previews.split("### New to the list")
+        for i in range(7):
+            with self.subTest(project=i):
+                selected = i in (0, 1, 4, 5, 6)
+                self.assertEqual(f"[old/p{i}]" in gains, selected)
+                self.assertEqual(f"[new/p{i}]" in additions, selected)
+                self.assertEqual(full.count(f"[new/p{i}]"), 1)
+        self.assertIn("Showing 5 of 7", additions)
+        self.assertIn("[Datasets & Training Data](#datasets--training-data)", additions)
+        self.assertIn("Browse all 7", full)
+        self.assertNotIn("NEW/p0", full)
+        self.assertNotIn("[old/", full)
+        self.assertIn(r"Look up A \| B &lt;/details&gt;", full)
+        self.assertEqual(full.count("</details>"), 1)
+        self.assertLess(full.index("[new/p5]"), full.index("[new/p0]"))
+        self.assertLess(full.index("[new/p0]"), full.index("[new/p3]"))
+
+    def test_weekly_backfill_preserves_rank_and_breaks_ties_by_name(self):
+        current = {
+            "First": [repository(f"owner/{name}") for name in ("e", "d", "c", "b", "a")],
+            "Second": [repository("owner/f") | {"stargazers_count": 600}],
+        }
+        lines = update_readme.weekly_discovery(
+            current, {"2025-12-26": {"owner/previous": 100}}, datetime(2026, 1, 2).date()
+        )
+        preview = lines[:lines.index("<details>")]
+        self.assertEqual(
+            [line.split("]")[0].removeprefix("| [") for line in preview if line.startswith("| [")],
+            [f"owner/{name}" for name in "abcdf"],
+        )
 
     def test_missing_snapshot_reports_actual_interval_and_ages_out(self):
         today = datetime(2026, 1, 12).date()
@@ -2094,6 +2168,7 @@ class GenerateMarkdownTests(unittest.TestCase):
             "Audio & Speech Processing": "audio--speech-processing",
             "Generative Art & Video": "generative-art--video",
             "AI Agents & Frameworks": "ai-agents--frameworks",
+            "RAG & Vector Systems": "rag--vector-systems",
             "MLOps & Data Engineering": "mlops--data-engineering",
             "Datasets & Training Data": "datasets--training-data",
             "Reinforcement Learning": "reinforcement-learning",

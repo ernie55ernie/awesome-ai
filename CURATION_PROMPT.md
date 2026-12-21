@@ -12,6 +12,7 @@ Include resources related to:
 - Audio & Speech Processing
 - Generative Art & Video
 - AI Agents & Frameworks
+- RAG & Vector Systems
 - MLOps & Data Engineering
 - Datasets & Training Data
 - Reinforcement Learning
@@ -54,7 +55,20 @@ The daily updater regenerates the README. Send corrections in a pull request aga
 }
 ```
 
-The updater refreshes reviewed projects directly from GitHub. It applies the public visibility, activity, archive and star requirements to all projects. Automatic safety and dataset matches also need relevant terms in their descriptions. Each category has ten slots. Eligible reviewed projects rank first, followed by other candidates. Within each group, projects rank by stars, with repository name as the tiebreaker.
+The updater refreshes reviewed projects directly from GitHub. It applies the public visibility, activity, archive and star requirements to all projects. Each category has ten slots. Eligible reviewed projects rank first, followed by other candidates. Within each group, projects rank by stars, with repository name as the tiebreaker.
+
+For automatic search results and categorized seeds, the following categories require evidence in the GitHub description before ranking. A reviewed project uses its assigned category and description instead.
+
+| Category | Examples of relevant work |
+| --- | --- |
+| AI Agents & Frameworks | Build or orchestrate agents, run a coding agent |
+| RAG & Vector Systems | Retrieve context for generation, store or search embeddings |
+| MLOps & Data Engineering | Track experiments, serve models, schedule data pipelines |
+| Edge AI & Quantization | Run inference on devices, quantize models |
+| Datasets & Training Data | Publish a dataset or corpus |
+| Ethics, Safety & Alignment | Evaluate model safety, detect prompt injections |
+
+Run `python -m unittest discover -s tests -b` from the repository root after installing `requirements.txt`. Each pull request runs the same offline tests, including checks on curation entries, seed URLs and categories, redirects, the public repository cache and weekly snapshots.
 
 If GitHub returns too little information to determine a reviewed project's eligibility, the updater stops and keeps the last published files. Archived projects drop out of the published list. A direct lookup or redirect that reports `private: true` or a `visibility` of `private` or `internal` excludes the repository for that refresh. Either field is sufficient even if the other is missing or another lookup reports the repository as public. If that response lacks a valid repository name, the updater excludes the requested name and follows any saved redirects to exclude the destination as well.
 
@@ -62,7 +76,7 @@ When GitHub redirects a seed, category exclusions under both the old and current
 
 If separate lookups catch different stages of a move, the updater ranks the final public repository in each eligible category suggested by those seeds. The updater saves only the final destination for each active seed. If any intermediate name is private or internal, the updater excludes the final repository and all aliases that lead to it for that refresh.
 
-When the old and current names are both categorized seeds, a successful direct lookup of the current name supplies the metadata for both nominations and any matching search results. Search can still suggest additional categories. If several categorized seeds redirect to the same project without a direct lookup, the updater prefers a response with complete eligibility information over a partial response, regardless of seed order. When those fields are equally complete, it prefers a nonblank description so Safety and Datasets can check relevance.
+When the old and current names are both categorized seeds, a successful direct lookup of the current name supplies the metadata for both nominations and any matching search results. Search can still suggest additional categories. If several categorized seeds redirect to the same project without a direct lookup, the updater prefers a response with complete eligibility information over a partial response, regardless of seed order. When those fields are equally complete, it prefers a nonblank description for category relevance checks.
 
 After several moves, the updater follows cached redirects through intermediate names even if those names have left the seed list. If the cached path and fresh lookups lead to the same final project, those names still count for category exclusions and weekly comparisons during that refresh. This also applies when the previous destination moves again. A conflicting lookup supersedes the old path.
 
@@ -88,8 +102,10 @@ The comparison uses the list from seven days earlier. If that day is missing, th
 
 When GitHub redirects a seed after a rename or transfer, the updater ignores search results under the old name and matches both names for the weekly comparison. If the earlier snapshot lists both names, the current name's star count takes precedence. Earlier snapshots keep the names originally published.
 
-- **Biggest star gains** ranks up to five positive increases among projects present on both dates.
-- **New to the list** shows up to five projects absent on the earlier date, starting with the fewest stars. These can include returning projects and newly reviewed entries.
+- **Biggest star gains** ranks positive increases among projects present on both dates.
+- **New to the list** ranks projects absent on the earlier date, starting with the fewest stars. These can include returning projects and newly reviewed entries. If there are more than five, expand the full table to browse every addition by category.
+
+Each preview independently selects up to five projects, taking the first two per category in rank order. If slots remain, the next highest-ranked projects fill them regardless of category. Repository names break ties. A cross-listed project appears once under its first catalog category. Follow a category link to compare it with related projects.
 
 ## Output format
 
