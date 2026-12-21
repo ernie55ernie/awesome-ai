@@ -66,7 +66,7 @@ After several moves, the updater follows cached redirects through intermediate n
 
 If redirects form a loop, the updater clears the loop and any aliases leading into it. It ignores search results for those names during that refresh so it can retry the active URLs on the next run.
 
-If a reviewed project moves to a new public name, update its entry in `curated.json` before the refresh can proceed. For a private or internal destination, the updater clears every name on the confirmed path from the cache, including intermediate names. It ignores stale search results for those names and keeps the destination out of the logs.
+The updater checks visibility across all seed lookups before reporting a reviewed project's new name. If the final destination is public, update the project's entry in `curated.json` before the refresh can proceed. For a private or internal destination, the updater clears every name on the confirmed path from the cache, including intermediate names. It ignores stale search results for those names and keeps the destination out of the logs.
 
 ## Reviewed exceptions
 

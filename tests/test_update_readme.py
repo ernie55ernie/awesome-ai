@@ -479,6 +479,29 @@ class UpdateReadmeTests(unittest.TestCase):
                 for call in self.get.call_args_list:
                     self.assertEqual(call.args[0], f"{update_readme.GITHUB_API}/repos/owner/pick")
 
+    def test_reviewed_rename_reports_only_the_final_public_name(self):
+        self.curated_path.write_text(json.dumps({
+            "old/repo": {"category": "Test category", "description": "Reviewed pick."}
+        }), encoding="utf-8")
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\n"
+            "https://github.com/mid/repo | Test category\n", encoding="utf-8"
+        )
+        self.get.side_effect = [
+            github_response(200, repository("Mid/Repo")),
+            github_response(200, repository("New/Project")),
+        ]
+
+        log = StringIO()
+        with patch.multiple("sys", stdout=log, stderr=log):
+            self.assertEqual(update_readme.main(), 1)
+
+        self.assertIn("old/repo", log.getvalue())
+        self.assertIn("update the reviewed name to New/Project", log.getvalue())
+        self.assertNotIn("mid/repo", log.getvalue().casefold())
+        self.assertEqual(self.get.call_count, 2)
+        self.assert_catalog_unchanged()
+
     def test_reviewed_redirect_to_nonpublic_repo_removes_both_names_without_logging_target(self):
         self.curated_path.write_text(json.dumps({
             "old/repo": {"category": "Test category", "description": "Reviewed pick."}
@@ -512,6 +535,40 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assertIn("[other/public]", readme)
                 self.assertNotIn("old/repo", readme)
                 self.assertNotIn("new/project", readme)
+
+    def test_nonpublic_alias_overrides_stale_public_reviewed_redirect_in_either_order(self):
+        self.curated_path.write_text(json.dumps({
+            "old/repo": {"category": "Test category", "description": "Reviewed pick."}
+        }), encoding="utf-8")
+        cache = {name: repository(name) for name in ("Old/Repo", "Other/Alias", "New/Project")}
+        for visibility in ("private", "internal"):
+            target = repository("NEW/project", visibility=visibility, private=visibility == "private")
+            lookups = {"old/repo": cache["New/Project"], "other/alias": target}
+            for order in (list(lookups), list(reversed(lookups))):
+                with self.subTest(visibility=visibility, order=order):
+                    self.seed_sources_path.write_text("".join(
+                        f"https://github.com/{name} | Test category\n" for name in order
+                    ), encoding="utf-8")
+                    self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                    self.redirects_path.write_text(
+                        json.dumps(dict.fromkeys(lookups, "new/project")), encoding="utf-8"
+                    )
+                    self.get.side_effect = [
+                        *(github_response(200, lookups[name]) for name in order),
+                        search_response(*cache.values()), search_response(),
+                    ]
+                    log = StringIO()
+                    with patch.multiple("sys", stdout=log, stderr=log):
+                        status = update_readme.main()
+
+                    self.assertNotIn("new/project", log.getvalue().casefold())
+                    self.assertEqual(status, 0)
+                    readme = self.readme_path.read_text(encoding="utf-8").casefold()
+                    for name in cache:
+                        self.assertNotIn(name.casefold(), readme)
+                    self.assertEqual(json.loads(self.data_path.read_bytes()), {})
+                    self.assertEqual(json.loads(self.redirects_path.read_bytes()), {})
+                    self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
 
     def test_reviewed_nonpublic_redirect_suppresses_cached_intermediate_alias(self):
         self.curated_path.write_text(json.dumps({

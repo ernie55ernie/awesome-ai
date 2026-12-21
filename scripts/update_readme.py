@@ -318,11 +318,10 @@ def validate_reviewed_record(repo: dict[str, Any], expected_name: str) -> None:
     """Distinguish an incomplete catalog record from a known ineligible project."""
     if repo.get("visibility") not in ("public", "private", "internal") or "private" not in repo:
         raise GitHubRequestError("missing or invalid repository visibility")
-    # A nonpublic redirect needs cleanup, and its destination must stay out of diagnostics.
-    if not is_public_repo(repo):
+    # A second lookup can identify a redirect as private. Resolve moves before
+    # reporting a rename or checking metadata against the original name.
+    if not is_public_repo(repo) or repo["full_name"].casefold() != expected_name.casefold():
         return
-    if repo["full_name"].casefold() != expected_name.casefold():
-        raise GitHubRequestError(f"update the reviewed name to {repo['full_name']}")
     if repo.get("archived") is True:
         return
 
@@ -857,13 +856,13 @@ def load_seed_candidates(
     updates: dict[str, dict[str, Any] | None] = dict.fromkeys(reviewed_categories)
     fresh_redirects: dict[str, str] = {}
     nonpublic: set[str] = set()
+    print("Fetching seed repositories...")
     for full_name, category in [*sources, *reviewed_categories.items()]:
         seed_key = full_name.casefold()
         if not category and seed_key in cached_names:
             continue
 
         if seed_key not in fetched:
-            print(f"Fetching seed repo: {full_name}")
             owner, name = full_name.split("/")
             try:
                 fetched[seed_key] = fetch_github_repo_info(
@@ -921,7 +920,13 @@ def load_seed_candidates(
         if alias not in active_seeds:
             continue
         if alias in fresh_redirects:
-            updates[alias] = updates[target]
+            current = updates[target]
+            if alias in reviewed_categories and current is not None:
+                raise GitHubRequestError(
+                    f"Could not refresh reviewed project {alias}: "
+                    f"update the reviewed name to {current['full_name']}"
+                )
+            updates[alias] = current
         elif alias in cached_targets and cached_targets[alias] != target:
             # Replace legacy copies of intermediate repositories with the final record.
             updates[alias] = updates.get(target, cached_records.get(target))
