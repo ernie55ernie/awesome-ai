@@ -1149,6 +1149,42 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertEqual(json.loads(self.redirects_path.read_bytes()), {})
                     self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
 
+    def test_nonpublic_intermediate_suppresses_entire_fresh_redirect_chain(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\n"
+            "https://github.com/mid/repo | Test category\n"
+            "https://github.com/extra/alias\n", encoding="utf-8"
+        )
+        cache = {name: repository(name) for name in ("Old/Repo", "Mid/Repo", "New/Repo")}
+        cache["extra/alias"] = cache["New/Repo"]
+        stale = [repository(name) for name in cache]
+        rules = {"New/Repo": {"category": "Test category", "description": "Reviewed project."}}
+        for visibility in ("private", "internal"):
+            middle = repository("MID/Repo", visibility=visibility, private=visibility == "private")
+            for reviewed in (False, True):
+                with self.subTest(visibility=visibility, reviewed=reviewed):
+                    self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                    self.redirects_path.write_text('{"extra/alias": "new/repo"}', encoding="utf-8")
+                    self.history_path.unlink(missing_ok=True)
+                    self.curated_path.write_text(json.dumps(rules if reviewed else {}), encoding="utf-8")
+                    lookups = [middle, cache["New/Repo"]]
+                    if reviewed:
+                        lookups.append(cache["New/Repo"])
+                    self.get.side_effect = [
+                        *(github_response(200, repo) for repo in lookups),
+                        search_response() if reviewed else search_response(*stale),
+                        search_response(),
+                    ]
+
+                    self.assertEqual(update_readme.main(), 0)
+
+                    readme = self.readme_path.read_text(encoding="utf-8").casefold()
+                    for name in cache:
+                        self.assertNotIn(name.casefold(), readme)
+                    self.assertEqual(json.loads(self.data_path.read_bytes()), {})
+                    self.assertEqual(json.loads(self.redirects_path.read_bytes()), {})
+                    self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
+
     def test_private_redirect_clears_aliases_and_blocks_stale_search_results(self):
         self.seed_sources_path.write_text(
             "https://github.com/old/repo | Test category\nhttps://github.com/other/alias\n",

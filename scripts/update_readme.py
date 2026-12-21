@@ -892,22 +892,28 @@ def load_seed_candidates(
                 # A cache-only alias must not overwrite a categorized lookup.
                 updates.setdefault(canonical, repo)
 
-    # Remove nonpublic destinations and their aliases regardless of lookup order.
-    for canonical in nonpublic:
-        updates[canonical] = None
-
     # A fresh redirect can confirm a cached path even when the reviewed name
     # already has a placeholder in updates.
+    observed_names = updates.keys() | nonpublic
     cached_links = {
         key: target for key, target in fallback_targets.items()
-        if key != target and (key not in updates or key in fresh_redirects)
+        if key != target and (key not in observed_names or key in fresh_redirects)
     }
     active_seeds = {name.casefold() for name, _ in sources} | fresh_redirects.keys()
     resolved = merge_seed_redirects(cached_links, fresh_redirects, active_seeds)
+
+    # Each alias points to its final destination. Block that destination before
+    # accepting any aliases if a lookup found a nonpublic intermediate name.
+    nonpublic |= {
+        target for alias, target in resolved.items() if alias in nonpublic and target is not None
+    }
+    for name in nonpublic:
+        updates[name] = None
+
     redirects = {}
     # Keep weekly comparisons deterministic if several old names share a destination.
     for alias, target in sorted(resolved.items()):
-        if target is None or alias in nonpublic or target in nonpublic:
+        if target is None or target in nonpublic:
             updates[alias] = None
             continue
         # An intermediate name can carry an exclusion or a weekly baseline.
