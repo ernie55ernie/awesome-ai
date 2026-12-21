@@ -425,6 +425,24 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assertEqual(update_readme.main(), 1)
                 self.assert_catalog_unchanged()
 
+    def test_duplicate_weekly_history_keys_stop_refresh_before_fetching(self):
+        day = datetime.now(timezone.utc).date() - timedelta(days=7)
+        redirects = b'{"old/repo": "previous/repo"}\n'
+        self.redirects_path.write_bytes(redirects)
+        self.get.side_effect = AssertionError("Invalid history must stop before GitHub requests")
+        for history in (
+            f'{{"{day}": {{"owner/tool": 100}}, "{day}": {{"owner/tool": 200}}}}',
+            f'{{"{day}": {{"owner/tool": 100, "owner/tool": 200}}}}',
+            f'{{"{day}": {{"owner/tool": 100, "Owner/Tool": 200}}}}',
+        ):
+            with self.subTest(history=history):
+                self.history_path.write_bytes(history.encode())
+                self.assertEqual(update_readme.main(), 1)
+                self.assertEqual(self.readme_path.read_bytes(), self.existing_readme)
+                self.assertEqual(self.data_path.read_bytes(), self.existing_data)
+                self.assertEqual(self.redirects_path.read_bytes(), redirects)
+                self.assertEqual(self.history_path.read_bytes(), history.encode())
+
     def test_license_evidence_requires_a_file_inside_the_reviewed_repository(self):
         def load_with_url(url):
             rule = {"category": "Test category", "description": "Pick", "license_url": url}
@@ -2054,11 +2072,12 @@ class DiscoveryTests(unittest.TestCase):
             path = Path(directory) / "weekly_history.json"
             path.write_text(json.dumps({
                 "2026-01-02": {"owner/tool": 10},
-                "2026-01-04": {"owner/tool": 100},
+                "2026-01-04": {"Owner/Tool": 100},
                 "2026-01-06": {"owner/tool": 150},
             }), encoding="utf-8")
             history = update_readme.load_history(path, today)
         self.assertNotIn("2026-01-02", history)
+        self.assertEqual(history["2026-01-04"], {"Owner/Tool": 100})
         weekly = "\n".join(update_readme.weekly_discovery(current, history, today))
         self.assertIn("8-day gain", weekly)
         self.assertIn("+400", weekly)

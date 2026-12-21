@@ -584,7 +584,7 @@ def rank_category(
 def load_history(path: Path, today: dt.date) -> dict[str, dict[str, int]]:
     if not path.exists():
         return {}
-    history = json.loads(path.read_text(encoding="utf-8"))
+    history = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_json_fields)
     if not isinstance(history, dict):
         raise ValueError(f"Expected dated snapshots in {path}")
     recent = {}
@@ -592,6 +592,8 @@ def load_history(path: Path, today: dt.date) -> dict[str, dict[str, int]]:
         date = dt.date.fromisoformat(day)
         if date.isoformat() != day or date > today or not isinstance(snapshot, dict):
             raise ValueError(f"Invalid snapshot for {day}")
+        if len({name.casefold() for name in snapshot}) != len(snapshot):
+            raise ValueError(f"Duplicate repository name in snapshot for {day}")
         if (today - date).days > MAX_BASELINE_AGE:
             continue
         for name, count in snapshot.items():

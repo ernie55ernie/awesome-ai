@@ -82,6 +82,8 @@ A maintainer reviews the evidence and records the repository, rationale, evidenc
 
 Each successful refresh records the star counts of the published projects in [weekly_history.json](data/weekly_history.json), once per repository and UTC date. Rerunning on the same day replaces that day's snapshot. The initial snapshots use the last published README for each available date in Git history.
 
+If the history file repeats a date or lists a repository twice in one snapshot, the updater stops before fetching data and leaves the published files unchanged. Repository names are case-insensitive within each snapshot. Their capitalization can change between dates.
+
 The comparison uses the list from seven days earlier. If that day is missing, the updater checks eight and then nine days earlier and shows the actual interval. It omits the comparison until a nonempty baseline is available. Snapshots older than nine days expire.
 
 When GitHub redirects a seed after a rename or transfer, the updater ignores search results under the old name and matches both names for the weekly comparison. If the earlier snapshot lists both names, the current name's star count takes precedence. Earlier snapshots keep the names originally published.
