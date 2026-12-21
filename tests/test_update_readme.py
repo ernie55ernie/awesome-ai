@@ -616,12 +616,13 @@ class UpdateReadmeTests(unittest.TestCase):
             "old/repo": {"category": "Test category", "description": "Reviewed pick."}
         }), encoding="utf-8")
         cache = {"old/repo": repository("Mid/Repo"), "mid/repo": repository("New/Repo")}
-        for visibility in ("private", "internal"):
-            with self.subTest(visibility=visibility):
+        for target in (
+            repository("new/repo", visibility="private", private=True),
+            repository("new/repo", visibility="internal"),
+            {"private": True},
+        ):
+            with self.subTest(target=target):
                 self.data_path.write_text(json.dumps(cache), encoding="utf-8")
-                target = repository(
-                    "new/repo", visibility=visibility, private=visibility == "private"
-                )
                 self.get.side_effect = [
                     github_response(200, target),
                     search_response(repository("old/repo"), *cache.values()),
@@ -1234,6 +1235,36 @@ class UpdateReadmeTests(unittest.TestCase):
                         history = json.loads(self.history_path.read_bytes())
                         self.assertEqual(list(history.values()), [snapshot])
 
+    def test_categorized_alias_overrides_cache_only_target_in_either_order(self):
+        safety = "Ethics, Safety & Alignment"
+        target = "https://github.com/new/repo"
+        alias = f"https://github.com/old/repo | {safety}"
+        current = repository("New/Repo") | {
+            "description": "Tools for AI safety", "stargazers_count": 700,
+        }
+        lookups = {
+            f"{update_readme.GITHUB_API}/repos/new/repo": repository("New/Repo"),
+            f"{update_readme.GITHUB_API}/repos/old/repo": current,
+        }
+        self.get.side_effect = lambda url, **kwargs: github_response(200, lookups[url])
+        with patch.object(update_readme, "CATEGORIES", {safety: []}):
+            for order in ((target, alias), (alias, target)):
+                with self.subTest(order=order):
+                    self.seed_sources_path.write_text("\n".join(order), encoding="utf-8")
+                    self.data_path.write_text("{}", encoding="utf-8")
+                    self.redirects_path.unlink(missing_ok=True)
+                    self.history_path.unlink(missing_ok=True)
+
+                    self.assertEqual(update_readme.main(), 0)
+
+                    readme = self.readme_path.read_text(encoding="utf-8")
+                    self.assertEqual(readme.count("[New/Repo]"), 1)
+                    self.assertIn("⭐ 700", readme)
+                    self.assertEqual(json.loads(self.data_path.read_bytes()), {"New/Repo": current})
+                    self.assertEqual(update_readme.load_seed_redirects(), {"old/repo": "new/repo"})
+                    history = json.loads(self.history_path.read_bytes())
+                    self.assertEqual(list(history.values()), [{"New/Repo": 700}])
+
     def test_categorized_aliases_share_complete_metadata_in_either_order(self):
         datasets = "Datasets & Training Data"
         safety = "Ethics, Safety & Alignment"
@@ -1441,6 +1472,43 @@ class UpdateReadmeTests(unittest.TestCase):
                 readme = self.readme_path.read_text(encoding="utf-8").casefold()
                 for text in ("old/repo", "new/project", "other/alias", "private project details"):
                     self.assertNotIn(text, readme)
+
+    def test_nonpublic_lookup_without_a_valid_name_blocks_stale_search_hits(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\n", encoding="utf-8"
+        )
+        old = repository("Old/Repo")
+        current = repository("New/Project")
+        public = repository("other/public")
+        for fields, redirects in (
+            ({"private": True}, {}),
+            ({"visibility": "internal"}, {"old/repo": "new/project"}),
+            ({"visibility": "private", "full_name": "invalid"}, {"old/repo": "new/project"}),
+        ):
+            with self.subTest(fields=fields):
+                stale = [old, current] if redirects else [old]
+                cache = {repo["full_name"]: repo for repo in stale}
+                self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                self.redirects_path.write_text(json.dumps(redirects), encoding="utf-8")
+                self.get.reset_mock()
+
+                def respond(url, **kwargs):
+                    if url.endswith("/repos/old/repo"):
+                        return github_response(200, fields)
+                    return search_response(*stale, public)
+
+                self.get.side_effect = respond
+                self.assertEqual(update_readme.main(), 0)
+
+                self.assertEqual(json.loads(self.data_path.read_bytes()), {"other/public": public})
+                self.assertEqual(update_readme.load_seed_redirects(), {})
+                history = json.loads(self.history_path.read_bytes())
+                self.assertEqual(list(history.values()), [{"other/public": 500}])
+                readme = self.readme_path.read_text(encoding="utf-8").casefold()
+                self.assertIn("[other/public]", readme)
+                for name in cache:
+                    self.assertNotIn(name.casefold(), readme)
+                self.assertEqual(self.get.call_count, 3)
 
     def test_failed_categorized_lookup_keeps_cached_redirect_until_success(self):
         self.seed_sources_path.write_text("https://github.com/old/repo\n", encoding="utf-8")

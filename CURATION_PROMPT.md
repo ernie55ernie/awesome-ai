@@ -39,7 +39,7 @@ For each candidate repo, evaluate:
 
 The daily updater regenerates the README. Send corrections in a pull request against the following source files so they survive refreshes.
 
-- Use `URL | Category` in [seed_sources.txt](data/seed_sources.txt) to nominate a project for automatic ranking in an existing category.
+- Use `URL | Category` in [seed_sources.txt](data/seed_sources.txt) to nominate a project for automatic ranking in an existing category. A URL alone fills the cache. Categorized and reviewed lookups take priority over cache-only metadata.
 - Use [curated.json](data/curated.json) for editorial decisions. Key entries by GitHub `owner/repository`. Give a reviewed project one exact `category` and a short `description` explaining what someone can do with it. An `exclude_from` list blocks an irrelevant match in specific categories.
 
 ```json
@@ -56,7 +56,7 @@ The daily updater regenerates the README. Send corrections in a pull request aga
 
 The updater refreshes reviewed projects directly from GitHub. It applies the public visibility, activity, archive and star requirements to all projects. Automatic safety and dataset matches also need relevant terms in their descriptions. Each category has ten slots. Eligible reviewed projects rank first, followed by other candidates. Within each group, projects rank by stars, with repository name as the tiebreaker.
 
-If GitHub returns too little information to determine a reviewed project's eligibility, the updater stops and keeps the last published files. Archived projects drop out of the published list. A direct lookup or redirect that reports `private: true` or a `visibility` of `private` or `internal` excludes the repository for that refresh. Either field is sufficient even if the other is missing or another lookup reports the repository as public.
+If GitHub returns too little information to determine a reviewed project's eligibility, the updater stops and keeps the last published files. Archived projects drop out of the published list. A direct lookup or redirect that reports `private: true` or a `visibility` of `private` or `internal` excludes the repository for that refresh. Either field is sufficient even if the other is missing or another lookup reports the repository as public. If that response lacks a valid repository name, the updater excludes the requested name and follows any saved redirects to exclude the destination as well.
 
 When GitHub redirects a seed, category exclusions under both the old and current names apply to the project. The updater records public redirects for active seeds in [seed_redirects.json](data/seed_redirects.json). If an optional seed lookup fails, the updater keeps its last known redirect for exclusions and weekly comparisons, even when another seed points to that name. A successful direct lookup can replace the mapping. Removing the seed or confirming a private or internal destination clears it. Cached metadata alone cannot qualify a project for ranking.
 

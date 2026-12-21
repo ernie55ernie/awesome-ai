@@ -225,6 +225,11 @@ def parse_github_response(response: requests.Response, *, search: bool) -> dict[
         items = [payload]
     for item in items:
         if not isinstance(item, dict) or not REPO_NAME.fullmatch(str(item.get("full_name", ""))):
+            if not search and is_explicitly_nonpublic(payload):
+                # The request still identifies the seed to suppress. An invalid
+                # destination cannot confirm or replace its saved redirect.
+                payload.pop("full_name", None)
+                return payload
             raise GitHubRequestError("missing or invalid repository name")
     return payload
 
@@ -355,7 +360,7 @@ def validate_reviewed_record(repo: dict[str, Any], expected_name: str) -> None:
 
 
 def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> dict[str, Any] | None:
-    """Return a public record, the resolved name for a nonpublic repo, or None on failure."""
+    """Return public metadata, only the name (if known) for nonpublic results, or None on failure."""
     try:
         repo = catalog_record(github_get(f"/repos/{owner}/{name}"))
         if reviewed:
@@ -370,7 +375,7 @@ def fetch_github_repo_info(owner: str, name: str, *, reviewed: bool = False) -> 
     if is_public_repo(repo):
         return repo
     if is_explicitly_nonpublic(repo):
-        return {"full_name": repo["full_name"]}
+        return {"full_name": repo.get("full_name")}
     return None
 
 
@@ -878,6 +883,7 @@ def load_seed_candidates(
     fallback_targets = cached_targets | load_seed_redirects()
 
     nominations: list[tuple[str, str]] = []
+    categorized = {name.casefold() for name, category in sources if category}
     fetched: dict[str, dict[str, Any] | None] = {}
     updates: dict[str, dict[str, Any] | None] = {}
     confirmed_names: set[str] = set()
@@ -898,7 +904,11 @@ def load_seed_candidates(
             time.sleep(1)
 
         repo = fetched[seed_key]
-        if repo:
+        if repo is not None:
+            if repo["full_name"] is None:
+                # Only explicitly nonpublic lookups can lack a destination.
+                nonpublic.add(seed_key)
+                continue
             canonical = repo["full_name"].casefold()
             cached_names.update((seed_key, canonical))
             if canonical == seed_key:
@@ -913,9 +923,9 @@ def load_seed_candidates(
                 continue
             if category:
                 nominations.append((category, seed_key))
-                # Keep every nomination and always defer to a direct lookup.
+                # Only a categorized direct lookup takes precedence over this nomination.
                 if canonical != seed_key:
-                    if canonical in confirmed_names:
+                    if canonical in categorized and canonical in confirmed_names:
                         continue
                     # Compare required fields first. A description breaks ties
                     # because Safety and Datasets use it to establish relevance.
@@ -938,7 +948,7 @@ def load_seed_candidates(
         key: target for key, target in fallback_targets.items()
         if key != target and key not in confirmed_names
     }
-    active_seeds = {name.casefold() for name, _ in sources} | fresh_redirects.keys()
+    active_seeds = {name.casefold() for name, _ in sources} | reviewed_categories.keys()
     resolved = merge_seed_redirects(cached_links, fresh_redirects, active_seeds)
 
     # Each alias points to its final destination. Block that destination before
@@ -949,7 +959,6 @@ def load_seed_candidates(
     for name in nonpublic:
         updates[name] = None
 
-    categorized = {name.casefold() for name, category in sources if category}
     direct_names = categorized & confirmed_names
     direct_targets = {}
     redirects = {}
