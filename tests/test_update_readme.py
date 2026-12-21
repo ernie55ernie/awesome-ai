@@ -1119,6 +1119,36 @@ class UpdateReadmeTests(unittest.TestCase):
                 snapshot = next(iter(json.loads(self.history_path.read_bytes()).values()))
                 self.assertEqual(snapshot, {"New/Project": 900} if expected else {})
 
+    def test_nonpublic_alias_suppresses_public_reviewed_target_in_either_order(self):
+        self.curated_path.write_text(json.dumps({
+            "new/project": {"category": "Test category", "description": "Reviewed project."}
+        }), encoding="utf-8")
+        current = repository("New/Project")
+        cache = {"old/repo": repository("Old/Repo"), "new/project": current}
+        for visibility in ("private", "internal"):
+            target = repository("NEW/project", visibility=visibility, private=visibility == "private")
+            lookups = {"old/repo": target, "new/project": current}
+            for order in (("new/project", "old/repo"), ("old/repo", "new/project")):
+                with self.subTest(visibility=visibility, order=order):
+                    self.seed_sources_path.write_text("".join(
+                        f"https://github.com/{name} | Test category\n" for name in order
+                    ), encoding="utf-8")
+                    self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+                    self.redirects_path.write_text('{"old/repo": "new/project"}', encoding="utf-8")
+                    self.get.side_effect = [
+                        *(github_response(200, lookups[name]) for name in order),
+                        search_response(*cache.values()), search_response(),
+                    ]
+
+                    self.assertEqual(update_readme.main(), 0)
+
+                    readme = self.readme_path.read_text(encoding="utf-8").casefold()
+                    for name in order:
+                        self.assertNotIn(name, readme)
+                    self.assertEqual(json.loads(self.data_path.read_bytes()), {})
+                    self.assertEqual(json.loads(self.redirects_path.read_bytes()), {})
+                    self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
+
     def test_private_redirect_clears_aliases_and_blocks_stale_search_results(self):
         self.seed_sources_path.write_text(
             "https://github.com/old/repo | Test category\nhttps://github.com/other/alias\n",

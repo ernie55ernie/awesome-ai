@@ -879,10 +879,11 @@ def load_seed_candidates(
             cached_names.update((seed_key, canonical))
             if canonical != seed_key:
                 fresh_redirects[seed_key] = canonical
-                if canonical in reviewed_categories:
-                    continue
             if not is_public_repo(repo):
                 nonpublic.add(canonical)
+                continue
+            # Defer only public metadata to the reviewed project's direct lookup.
+            if canonical != seed_key and canonical in reviewed_categories:
                 continue
             if category:
                 updates[canonical] = repo

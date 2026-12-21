@@ -56,7 +56,7 @@ The daily updater regenerates the README. Send corrections in a pull request aga
 
 The updater refreshes reviewed projects directly from GitHub. It applies the public visibility, activity, archive and star requirements to all projects. Automatic safety and dataset matches also need relevant terms in their descriptions. Each category has ten slots. Eligible reviewed projects rank first, followed by other candidates. Within each group, projects rank by stars, with repository name as the tiebreaker.
 
-If GitHub returns too little information to determine a reviewed project's eligibility, the updater stops and keeps the last published files. Confirmed private or archived projects drop out of the published list.
+If GitHub returns too little information to determine a reviewed project's eligibility, the updater stops and keeps the last published files. Archived projects drop out of the published list. If a direct lookup or a redirect identifies a repository as private or internal, the updater excludes it for that refresh even if another lookup reports it as public.
 
 When GitHub redirects a seed, category exclusions under both the old and current names apply to the project. The updater records public redirects for active seeds in [seed_redirects.json](data/seed_redirects.json). If an optional seed lookup fails, the updater keeps using its last known redirect for exclusions and weekly comparisons. A successful lookup replaces that mapping. Removing the seed or confirming a private destination clears it.
 
