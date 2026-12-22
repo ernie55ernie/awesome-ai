@@ -135,10 +135,11 @@ ACTIVITY_WINDOW_DAYS = 365
 UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
-# Ignore references such as "for your favorite AI coding agent" while preserving
-# self-descriptions like "Your AI coding agent" and independent framework signals.
-CODING_AGENT_REFERENCE = re.compile(
-    r"\b(?:for|(?<=\s)your)\s+(?:[\w-]+\s+){0,4}coding agents?\b", re.I
+# Classify each mention separately, allowing nearby modifiers after "for" or
+# "extend". Keep punctuation and independent agent descriptions intact.
+CODING_AGENT_MENTION = re.compile(
+    r"\b(?:(?P<reference>for|extend|enhance|customize|configure|equip)\s+"
+    r"(?:\w[\w-]*\s+){0,4}?)?coding agent\b", re.I
 )
 
 # Require a description that supports the category for ambiguous search and seed matches.
@@ -146,7 +147,7 @@ CATEGORY_SIGNALS = {
     "AI Agents & Frameworks": re.compile(
         r"\b(?:multi[- ]agents?|agent(?:ic)? (?:framework|harness|orchestrator|runtime|sdk|toolkit)s?|"
         r"agent orchestration|(?:build(?:ing)?|orchestrat(?:e|ing)) (?:ai )?agents|"
-        r"autonomous (?:ai )?agents?|coding agent)\b", re.I
+        r"autonomous (?:ai )?agents?)\b", re.I
     ),
     "RAG & Vector Systems": re.compile(
         r"\b(?:retrieval[- ]augmented generation|retriev(?:es?|ing) context for generation|"
@@ -577,6 +578,15 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
     )
 
 
+def matches_category(category: str, description: str) -> bool:
+    signal = CATEGORY_SIGNALS.get(category)
+    if signal is None or signal.search(description):
+        return True
+    return category == "AI Agents & Frameworks" and any(
+        match["reference"] is None for match in CODING_AGENT_MENTION.finditer(description)
+    )
+
+
 def rank_category(
     category: str,
     repos: list[dict[str, Any]],
@@ -591,7 +601,6 @@ def rank_category(
         if category in rule.get("exclude_from", ())
     }
     candidates = {}
-    signal = CATEGORY_SIGNALS.get(category)
     for repo in repos:
         name = repo.get("full_name", "")
         key = name.casefold()
@@ -603,12 +612,8 @@ def rank_category(
                 continue
             # Editorial fields belong to the published entry, never the GitHub cache.
             repo = repo | rule
-        elif signal:
-            description = (repo.get("description") or "").strip()
-            if category == "AI Agents & Frameworks":
-                description = CODING_AGENT_REFERENCE.sub(" ", description)
-            if not signal.search(description):
-                continue
+        elif not matches_category(category, repo.get("description") or ""):
+            continue
         if is_valid_repo(repo, activity_cutoff=activity_cutoff):
             candidates.setdefault(key, repo)
 

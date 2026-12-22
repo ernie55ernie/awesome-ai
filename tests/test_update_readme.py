@@ -2037,6 +2037,26 @@ class DiscoveryTests(unittest.TestCase):
                 "Extensions for your favorite AI coding agent",
                 "Your AI coding agent for the terminal",
             ),
+            (
+                "AI Agents & Frameworks",
+                "🤖 Skills for your AI coding agent",
+                "🤖 Your AI coding agent for the terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Orbit — extensions for your AI coding agent",
+                "Orbit — your AI coding agent for the terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Skills for coding agent workflows",
+                "Toolkit for building agents and coding agent workflows",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Extensions for your custom open-source AI coding agent",
+                "Tools for your coding agent. Also includes a coding agent for the terminal.",
+            ),
             ("AI Agents & Frameworks", "Tools to extend your AI coding agent", "Orchestrate agents"),
             (
                 "AI Agents & Frameworks",
