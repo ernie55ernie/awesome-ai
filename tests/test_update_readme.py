@@ -2032,6 +2032,14 @@ class DiscoveryTests(unittest.TestCase):
             ("Edge AI & Quantization", "Edge native messaging", "Device-native foundation models"),
             ("RAG & Vector Systems", "Vector graphics editor", "Vector database with filters"),
             ("RAG & Vector Systems", "Rag doll simulator", "Retrieval-augmented generation"),
+            ("RAG & Vector Systems", "Graph paper", "Document search with graph-based RAG"),
+            ("RAG & Vector Systems", "Agentic coding", "Agentic RAG for document search"),
+            ("RAG & Vector Systems", "Vectorless graphics", "Vectorless RAG"),
+            (
+                "RAG & Vector Systems",
+                "Simulate a cleaning rag",
+                "📑 PageIndex: Document Index for Vectorless, Reasoning-based RAG",
+            ),
         ]:
             with self.subTest(category=category, right=right), patch.object(
                 update_readme, "CATEGORY_LIMIT", 1

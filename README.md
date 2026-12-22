@@ -82,11 +82,11 @@ Showing 5 of 55 new or returning projects since 2026-12-13, starting with the fe
 | [jax-ml/jax](https://github.com/jax-ml/jax) | [Machine Learning Frameworks](#machine-learning-frameworks) | Differentiate, vectorize and compile NumPy-style functions for CPUs, GPUs and TPUs. | 36,817 |
 | [scikit-learn/scikit-learn](https://github.com/scikit-learn/scikit-learn) | [Machine Learning Frameworks](#machine-learning-frameworks) | Combine preprocessing, model fitting and cross-validation in reproducible Python pipelines. | 68,634 |
 | [pytorch/pytorch](https://github.com/pytorch/pytorch) | [Machine Learning Frameworks](#machine-learning-frameworks) | Build and train neural networks in Python with automatic differentiation and GPU acceleration. | 106,223 |
-| [Azure-Samples/azure-search-openai-demo](https://github.com/Azure-Samples/azure-search-openai-demo) | [RAG & Vector Systems](#rag--vector-systems) | A sample app for the Retrieval-Augmented Generation pattern running in Azure, using Azure AI Search for retrieval and Azure OpenAI large language… | 7,820 |
 | [deepset-ai/haystack](https://github.com/deepset-ai/haystack) | [RAG & Vector Systems](#rag--vector-systems) | Connect retrievers, routers and language models in a Python pipeline for document search and question answering. | 27,296 |
 | [chroma-core/chroma](https://github.com/chroma-core/chroma) | [RAG & Vector Systems](#rag--vector-systems) | Index a collection of documents and find similar passages with a text query or your own embeddings. | 29,926 |
 | [microsoft/graphrag](https://github.com/microsoft/graphrag) | [RAG & Vector Systems](#rag--vector-systems) | Build a knowledge graph from text to answer questions about relationships across documents. | 37,171 |
 | [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG) | [RAG & Vector Systems](#rag--vector-systems) | [EMNLP2025] LightRAG: Simple and Fast Retrieval-Augmented Generation | 41,253 |
+| [VectifyAI/PageIndex](https://github.com/VectifyAI/PageIndex) | [RAG & Vector Systems](#rag--vector-systems) | 📑 PageIndex: Document Index for Vectorless, Reasoning-based RAG | 41,411 |
 | [milvus-io/milvus](https://github.com/milvus-io/milvus) | [RAG & Vector Systems](#rag--vector-systems) | Milvus is a high-performance, cloud-native vector database built for scalable vector ANN search | 46,923 |
 | [pathwaycom/serviette](https://github.com/pathwaycom/serviette) | [RAG & Vector Systems](#rag--vector-systems) | A no-code RAG server that keeps answers in sync with your documents. Works with 8 vector databases. Built on Pathway. | 58,564 |
 | [infiniflow/ragflow](https://github.com/infiniflow/ragflow) | [RAG & Vector Systems](#rag--vector-systems) | Extract text and tables from documents and trace generated answers back to the source passages. | 95,759 |
@@ -185,8 +185,8 @@ Showing 5 of 55 new or returning projects since 2026-12-13, starting with the fe
 - [deepset-ai/haystack](https://github.com/deepset-ai/haystack) — Connect retrievers, routers and language models in a Python pipeline for document search and question answering. `Python` · ⭐ 27,296 · forks 3,640 · updated 2026-12-21 · license Apache-2.0 · **Reviewed**
 - [pathwaycom/serviette](https://github.com/pathwaycom/serviette) — A no-code RAG server that keeps answers in sync with your documents. Works with 8 vector databases. Built on Pathway. `Python` · ⭐ 58,564 · forks 1,536 · updated 2026-11-10 · license MIT
 - [milvus-io/milvus](https://github.com/milvus-io/milvus) — Milvus is a high-performance, cloud-native vector database built for scalable vector ANN search `Go` · ⭐ 46,923 · forks 4,381 · updated 2026-12-21 · license Apache-2.0
+- [VectifyAI/PageIndex](https://github.com/VectifyAI/PageIndex) — 📑 PageIndex: Document Index for Vectorless, Reasoning-based RAG `Python` · ⭐ 41,411 · forks 3,556 · updated 2026-12-21 · license MIT
 - [HKUDS/LightRAG](https://github.com/HKUDS/LightRAG) — [EMNLP2025] LightRAG: Simple and Fast Retrieval-Augmented Generation `Python` · ⭐ 41,253 · forks 5,941 · updated 2026-12-21 · license MIT
-- [Azure-Samples/azure-search-openai-demo](https://github.com/Azure-Samples/azure-search-openai-demo) — A sample app for the Retrieval-Augmented Generation pattern running in Azure, using Azure AI Search for retrieval and Azure OpenAI large language models  to power ChatGPT-style and Q&A experiences. `Python` · ⭐ 7,820 · forks 5,470 · updated 2026-12-03 · license MIT
 
 ## MLOps & Data Engineering
 

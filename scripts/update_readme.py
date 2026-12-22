@@ -143,7 +143,9 @@ CATEGORY_SIGNALS = {
         r"(?<!for )(?<!your )coding agent)\b", re.I
     ),
     "RAG & Vector Systems": re.compile(
-        r"\b(?:retrieval[- ]augmented generation|(?:graph[- ]?)?rag (?:engine|framework|pipeline|server|system)s?|"
+        r"\b(?:retrieval[- ]augmented generation|"
+        r"(?:agentic|vectorless|(?:reasoning|graph)[- ]based) rag|"
+        r"(?:graph[- ]?)?rag (?:engine|framework|pipeline|server|system)s?|"
         r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
     ),
     "MLOps & Data Engineering": re.compile(
