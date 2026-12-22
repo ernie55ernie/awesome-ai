@@ -2094,6 +2094,36 @@ class DiscoveryTests(unittest.TestCase):
                 "Tools for your coding agent toolkit.",
                 "Tools for your coding agent toolkit. Also includes an agent framework.",
             ),
+            (
+                "AI Agents & Frameworks",
+                "SDK for building coding agent extensions",
+                "Framework for running a local coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for building AI coding agent plugins",
+                "SDK for building a custom coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "SDK for building coding agent skills",
+                "Library for orchestrating multiple local AI coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build coding agent plugins",
+                "Build coding agent plugins. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build coding agent framework plugins",
+                "Build a local coding agent with plugins",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build tools for a coding agent",
+                "Run a self-hosted AI coding agent",
+            ),
             ("MLOps & Data Engineering", "Machine learning for JavaScript", "Model serving on GPUs"),
             ("MLOps & Data Engineering", "Train a speech model", "Schedule data pipelines"),
             (

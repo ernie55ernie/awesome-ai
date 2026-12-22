@@ -135,9 +135,21 @@ ACTIVITY_WINDOW_DAYS = 365
 UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
+AGENT_FRAMEWORK_NOUN = r"(?:framework|harness|orchestrator|runtime|sdk|toolkit)"
+# In "build coding agent plugins", the object is "plugins". Mask the phrase
+# before checking both the action and standalone agent or framework signals.
+AGENT_ACCESSORY = re.compile(
+    rf"\bagent(?:ic)?s?(?:[\s-]+{AGENT_FRAMEWORK_NOUN})?(?:['’]s?)?"
+    r"[\s-]+(?:extensions?|plug[- ]?ins?|skills?|add[- ]?ons?)\b", re.I
+)
+# A modifier may describe a custom AI coding agent. Stop at a change of
+# target, as in "build tools for a coding agent".
+AGENT_MODIFIER = r"(?!(?:for|to|of|with|and|or)\b)\w[\w-]*"
 AGENT_ACTION = re.compile(
     r"\b(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))\s+"
-    r"(?:(?:an?|the|your|multiple)\s+)?(?:ai\s+)?(?:coding\s+)?agents?\b", re.I
+    r"(?:(?:an?|the|your|multiple)\s+)?"
+    rf"(?:(?:{AGENT_MODIFIER}\s+){{0,3}}(?:ai|coding)\s+)?"
+    r"agents?\b", re.I
 )
 CODING_AGENT_REFERENCE = re.compile(
     r"\b(?P<prefix>(?:for|extend|enhance|customize|configure|equip)\s+"
@@ -147,7 +159,7 @@ CODING_AGENT_REFERENCE = re.compile(
 # Require a description that supports the category for ambiguous search and seed matches.
 CATEGORY_SIGNALS = {
     "AI Agents & Frameworks": re.compile(
-        r"\b(?:multi[- ]agents?|agent(?:ic)? (?:framework|harness|orchestrator|runtime|sdk|toolkit)s?|"
+        rf"\b(?:multi[- ]agents?|agent(?:ic)? {AGENT_FRAMEWORK_NOUN}s?|"
         r"agent orchestration|autonomous (?:ai )?agents?|coding agent)\b", re.I
     ),
     "RAG & Vector Systems": re.compile(
@@ -582,6 +594,7 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
 def matches_category(category: str, description: str) -> bool:
     signal = CATEGORY_SIGNALS.get(category)
     if category == "AI Agents & Frameworks":
+        description = AGENT_ACCESSORY.sub(".", description)
         # Check capabilities such as "for running a coding agent" first.
         if AGENT_ACTION.search(description):
             return True
