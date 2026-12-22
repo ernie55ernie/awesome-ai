@@ -2014,6 +2014,7 @@ class DiscoveryTests(unittest.TestCase):
     def test_category_relevance_filters_false_matches_before_ranking(self):
         for category, wrong, right in [
             ("Ethics, Safety & Alignment", "AI video subtitle alignment", "AI safety evaluations"),
+            ("Ethics, Safety & Alignment", "Evaluate road safety", "Evaluate model safety"),
             ("Ethics, Safety & Alignment", "Prompt templates", "Detect prompt injection."),
             (
                 "Ethics, Safety & Alignment",
@@ -2025,12 +2026,49 @@ class DiscoveryTests(unittest.TestCase):
             ("AI Agents & Frameworks", "HTTP user-agent parser", "Multi-agent framework"),
             ("AI Agents & Frameworks", "Design tools for your coding agent", "AI agent toolkit"),
             ("AI Agents & Frameworks", "Skills for coding agents", "Coding agent for your terminal"),
+            (
+                "AI Agents & Frameworks",
+                "Design tools for your AI coding agent",
+                "AI coding agent for your terminal",
+            ),
+            ("AI Agents & Frameworks", "Skills for an AI coding agent", "An open source coding agent"),
+            (
+                "AI Agents & Frameworks",
+                "Extensions for your favorite AI coding agent",
+                "Your AI coding agent for the terminal",
+            ),
+            ("AI Agents & Frameworks", "Tools to extend your AI coding agent", "Orchestrate agents"),
+            (
+                "AI Agents & Frameworks",
+                "Tools for an autonomous coding agent",
+                "An agent framework with tools for your AI coding agent",
+            ),
             ("MLOps & Data Engineering", "Machine learning for JavaScript", "Model serving on GPUs"),
             ("MLOps & Data Engineering", "Train a speech model", "Schedule data pipelines"),
+            (
+                "MLOps & Data Engineering",
+                "Track expenses and serve reports",
+                "Track experiments and serve models",
+            ),
+            ("MLOps & Data Engineering", "Track expenses", "Track experiments"),
+            ("MLOps & Data Engineering", "Serve websites", "Serve models"),
             ("Edge AI & Quantization", "Note taking with cutting-edge AI", "On-device inference"),
             ("Edge AI & Quantization", "Edge browser assistant", "Post-training quantization"),
             ("Edge AI & Quantization", "Edge native messaging", "Device-native foundation models"),
+            (
+                "Edge AI & Quantization",
+                "Manage mobile devices",
+                "Run inference on mobile devices",
+            ),
+            ("Edge AI & Quantization", "Run inference on servers", "Run inference on devices"),
             ("RAG & Vector Systems", "Vector graphics editor", "Vector database with filters"),
+            (
+                "RAG & Vector Systems",
+                "Store and search images",
+                "Store and search embeddings by cosine similarity",
+            ),
+            ("RAG & Vector Systems", "Store images", "Store embeddings"),
+            ("RAG & Vector Systems", "Retrieve files", "Retrieve context for generation"),
             ("RAG & Vector Systems", "Rag doll simulator", "Retrieval-augmented generation"),
             ("RAG & Vector Systems", "Graph paper", "Document search with graph-based RAG"),
             ("RAG & Vector Systems", "Agentic coding", "Agentic RAG for document search"),
@@ -2041,7 +2079,7 @@ class DiscoveryTests(unittest.TestCase):
                 "📑 PageIndex: Document Index for Vectorless, Reasoning-based RAG",
             ),
         ]:
-            with self.subTest(category=category, right=right), patch.object(
+            with self.subTest(category=category, wrong=wrong, right=right), patch.object(
                 update_readme, "CATEGORY_LIMIT", 1
             ):
                 candidates = [

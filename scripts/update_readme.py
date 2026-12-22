@@ -135,31 +135,40 @@ ACTIVITY_WINDOW_DAYS = 365
 UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
+# Ignore references such as "for your favorite AI coding agent" while preserving
+# self-descriptions like "Your AI coding agent" and independent framework signals.
+CODING_AGENT_REFERENCE = re.compile(
+    r"\b(?:for|(?<=\s)your)\s+(?:[\w-]+\s+){0,4}coding agents?\b", re.I
+)
+
 # Require a description that supports the category for ambiguous search and seed matches.
 CATEGORY_SIGNALS = {
     "AI Agents & Frameworks": re.compile(
         r"\b(?:multi[- ]agents?|agent(?:ic)? (?:framework|harness|orchestrator|runtime|sdk|toolkit)s?|"
-        r"agent orchestration|build(?:ing)? (?:ai )?agents|autonomous (?:ai )?agents?|"
-        r"(?<!for )(?<!your )coding agent)\b", re.I
+        r"agent orchestration|(?:build(?:ing)?|orchestrat(?:e|ing)) (?:ai )?agents|"
+        r"autonomous (?:ai )?agents?|coding agent)\b", re.I
     ),
     "RAG & Vector Systems": re.compile(
-        r"\b(?:retrieval[- ]augmented generation|"
+        r"\b(?:retrieval[- ]augmented generation|retriev(?:es?|ing) context for generation|"
+        r"(?:stor(?:es?|ing)|search(?:es|ing)?) (?:vector )?embeddings?|"
         r"(?:agentic|vectorless|(?:reasoning|graph)[- ]based) rag|"
         r"(?:graph[- ]?)?rag (?:engine|framework|pipeline|server|system)s?|"
         r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
     ),
     "MLOps & Data Engineering": re.compile(
         r"\b(?:mlops|llmops|model (?:serving|deployments?|monitoring|registry)|"
+        r"track(?:s|ing)? (?:ml )?experiments?|serv(?:es?|ing) (?:ml )?models?|"
         r"experiment tracking|feature stores?|data (?:pipelines?|ingestion|orchestration|"
         r"observability|versioning|quality)|workflow orchestration|etl)\b", re.I
     ),
     "Edge AI & Quantization": re.compile(
         r"\b(?:quanti[sz](?:ation|ed?|ing)|gguf|gptq|awq|tinyml|mobile inference|"
+        r"inference on (?:(?:mobile|embedded|edge) )?devices?|"
         r"on[- ]device (?:ai|ml|inference|models?|llms?)|device[- ]native (?:foundation )?models?|"
         r"(?<!cutting[- ])edge (?:ai|devices?|inference))\b", re.I
     ),
     "Ethics, Safety & Alignment": re.compile(
-        r"\b(?:ai safety|ai alignment|align(?:ing)? (?:language )?models|"
+        r"\b(?:ai safety|evaluat(?:es?|ing) model safety|ai alignment|align(?:ing)? (?:language )?models|"
         r"red[- ]team(?:ing)?|guardrails?|auditing|governance|safety[- ]net|"
         r"prompt injections?|jailbreaks?|fairness|interpretability|trustworthiness)\b", re.I
     ),
@@ -594,8 +603,12 @@ def rank_category(
                 continue
             # Editorial fields belong to the published entry, never the GitHub cache.
             repo = repo | rule
-        elif signal and not signal.search(repo.get("description") or ""):
-            continue
+        elif signal:
+            description = (repo.get("description") or "").strip()
+            if category == "AI Agents & Frameworks":
+                description = CODING_AGENT_REFERENCE.sub(" ", description)
+            if not signal.search(description):
+                continue
         if is_valid_repo(repo, activity_cutoff=activity_cutoff):
             candidates.setdefault(key, repo)
 
