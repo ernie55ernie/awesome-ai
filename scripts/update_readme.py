@@ -136,24 +136,27 @@ UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 AGENT_FRAMEWORK_NOUN = r"(?:framework|harness|orchestrator|runtime|sdk|toolkit)"
-# In "build coding agent plugins", the object is "plugins". Mask the phrase
-# before checking both the action and standalone agent or framework signals.
+AGENT_ACCESSORY_NOUN = r"(?:extensions?|plug[- ]?ins?|skills?|add[- ]?ons?)"
+# Keep modifiers local to the object of the verb. In "build tools for a custom
+# agent" the object is "tools", while "build custom agents" acts on agents.
+AGENT_MODIFIER = rf"(?!(?:for|to|of|with|and|or|user|tools?|{AGENT_ACCESSORY_NOUN})\b)\w[\w-]*"
+AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
+AGENT_TARGET = rf"{AGENT_NOUN}(?:[\s-]+{AGENT_FRAMEWORK_NOUN}s?)?"
+# Mask both "agent framework plugins" and "plugins for an AI agent framework".
+# Only the accessory phrase is removed, leaving independent framework claims.
 AGENT_ACCESSORY = re.compile(
-    rf"\bagent(?:ic)?s?(?:[\s-]+{AGENT_FRAMEWORK_NOUN})?(?:['’]s?)?"
-    r"[\s-]+(?:extensions?|plug[- ]?ins?|skills?|add[- ]?ons?)\b", re.I
+    rf"\b(?:{AGENT_TARGET}(?:['’]s?)?[\s-]+{AGENT_ACCESSORY_NOUN}|"
+    rf"{AGENT_ACCESSORY_NOUN}\s+for\s+(?:{AGENT_MODIFIER}\s+){{0,5}}?{AGENT_TARGET})\b", re.I
 )
-# A modifier may describe a custom AI coding agent. Stop at a change of
-# target, as in "build tools for a coding agent".
-AGENT_MODIFIER = r"(?!(?:for|to|of|with|and|or)\b)\w[\w-]*"
 AGENT_ACTION = re.compile(
     r"\b(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))\s+"
     r"(?:(?:an?|the|your|multiple)\s+)?"
-    rf"(?:(?:{AGENT_MODIFIER}\s+){{0,3}}(?:ai|coding)\s+)?"
-    r"agents?\b", re.I
+    rf"(?:{AGENT_MODIFIER}\s+){{0,4}}agents?\b", re.I
 )
-CODING_AGENT_REFERENCE = re.compile(
+AGENT_REFERENCE = re.compile(
     r"\b(?P<prefix>(?:for|extend|enhance|customize|configure|equip)\s+"
-    r"(?:\w[\w-]*\s+){0,4}?)coding agents?\b", re.I
+    rf"(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
+    rf"(?:coding agents?|{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?)\b", re.I
 )
 
 # Require a description that supports the category for ambiguous search and seed matches.
@@ -598,9 +601,9 @@ def matches_category(category: str, description: str) -> bool:
         # Check capabilities such as "for running a coding agent" first.
         if AGENT_ACTION.search(description):
             return True
-        # Mask only the referenced noun so "skills for your coding agent toolkit"
-        # can't match "agent toolkit". The prefix may describe a separate capability.
-        description = CODING_AGENT_REFERENCE.sub(r"\g<prefix> ", description)
+        # In "tools to extend an agent framework", the framework is the target.
+        # Keep the prefix because it may describe a separate capability.
+        description = AGENT_REFERENCE.sub(r"\g<prefix> ", description)
     return signal is None or bool(signal.search(description))
 
 
