@@ -135,19 +135,20 @@ ACTIVITY_WINDOW_DAYS = 365
 UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
-# Classify each mention separately, allowing nearby modifiers after "for" or
-# "extend". Keep punctuation and independent agent descriptions intact.
-CODING_AGENT_MENTION = re.compile(
-    r"\b(?:(?P<reference>for|extend|enhance|customize|configure|equip)\s+"
-    r"(?:\w[\w-]*\s+){0,4}?)?coding agent\b", re.I
+AGENT_ACTION = re.compile(
+    r"\b(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))\s+"
+    r"(?:(?:an?|the|your|multiple)\s+)?(?:ai\s+)?(?:coding\s+)?agents?\b", re.I
+)
+CODING_AGENT_REFERENCE = re.compile(
+    r"\b(?P<prefix>(?:for|extend|enhance|customize|configure|equip)\s+"
+    r"(?:\w[\w-]*\s+){0,4}?)coding agents?\b", re.I
 )
 
 # Require a description that supports the category for ambiguous search and seed matches.
 CATEGORY_SIGNALS = {
     "AI Agents & Frameworks": re.compile(
         r"\b(?:multi[- ]agents?|agent(?:ic)? (?:framework|harness|orchestrator|runtime|sdk|toolkit)s?|"
-        r"agent orchestration|(?:build(?:ing)?|orchestrat(?:e|ing)) (?:ai )?agents|"
-        r"autonomous (?:ai )?agents?)\b", re.I
+        r"agent orchestration|autonomous (?:ai )?agents?|coding agent)\b", re.I
     ),
     "RAG & Vector Systems": re.compile(
         r"\b(?:retrieval[- ]augmented generation|retriev(?:es?|ing) context for generation|"
@@ -580,11 +581,14 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
 
 def matches_category(category: str, description: str) -> bool:
     signal = CATEGORY_SIGNALS.get(category)
-    if signal is None or signal.search(description):
-        return True
-    return category == "AI Agents & Frameworks" and any(
-        match["reference"] is None for match in CODING_AGENT_MENTION.finditer(description)
-    )
+    if category == "AI Agents & Frameworks":
+        # Check capabilities such as "for running a coding agent" first.
+        if AGENT_ACTION.search(description):
+            return True
+        # Mask only the referenced noun so "skills for your coding agent toolkit"
+        # can't match "agent toolkit". The prefix may describe a separate capability.
+        description = CODING_AGENT_REFERENCE.sub(r"\g<prefix> ", description)
+    return signal is None or bool(signal.search(description))
 
 
 def rank_category(
