@@ -137,16 +137,24 @@ REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 AGENT_FRAMEWORK_NOUN = r"(?:framework|harness|orchestrator|runtime|sdk|toolkit)"
 AGENT_ACCESSORY_NOUN = r"(?:extensions?|plug[- ]?ins?|skills?|add[- ]?ons?)"
+# Require a relative clause for past tense so "a customized coding agent"
+# still describes the agent itself.
+AGENT_REFERENCE_VERB = (
+    r"(?:extend(?:s|ing)?|(?:enhanc|customi[sz]|configur)(?:es?|ing)|equip(?:s|ping)?"
+    r"|(?:that|which)\s+(?:extended|enhanced|customi[sz]ed|configured|equipped))"
+)
 # Keep modifiers local to the object of the verb. In "build tools for a custom
 # agent" the object is "tools", while "build custom agents" acts on agents.
 AGENT_MODIFIER = rf"(?!(?:for|to|of|with|and|or|user|tools?|{AGENT_ACCESSORY_NOUN})\b)\w[\w-]*"
 AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
 AGENT_TARGET = rf"{AGENT_NOUN}(?:[\s-]+{AGENT_FRAMEWORK_NOUN}s?)?"
 # Mask both "agent framework plugins" and "plugins for an AI agent framework".
-# Only the accessory phrase is removed, leaving independent framework claims.
+# "Tools" is an accessory only after the agent, since "tools for building
+# agents" describes a genuine capability.
 AGENT_ACCESSORY = re.compile(
-    rf"\b(?:{AGENT_TARGET}(?:['’]s?)?[\s-]+{AGENT_ACCESSORY_NOUN}|"
-    rf"{AGENT_ACCESSORY_NOUN}\s+for\s+(?:{AGENT_MODIFIER}\s+){{0,5}}?{AGENT_TARGET})\b", re.I
+    rf"\b(?:{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:tools?|{AGENT_ACCESSORY_NOUN})|"
+    rf"(?:{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_REFERENCE_VERB})\s+"
+    rf"(?:{AGENT_MODIFIER}\s+){{0,5}}?{AGENT_TARGET})\b", re.I
 )
 AGENT_ACTION = re.compile(
     r"\b(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))\s+"
@@ -154,8 +162,7 @@ AGENT_ACTION = re.compile(
     rf"(?:{AGENT_MODIFIER}\s+){{0,4}}agents?\b", re.I
 )
 AGENT_REFERENCE = re.compile(
-    r"\b(?P<prefix>(?:for|extend|enhance|customize|configure|equip)\s+"
-    rf"(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
+    rf"\b(?P<prefix>for\s+(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
     rf"(?:coding agents?|{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?)\b", re.I
 )
 
@@ -179,7 +186,7 @@ CATEGORY_SIGNALS = {
         r"observability|versioning|quality)|workflow orchestration|etl)\b", re.I
     ),
     "Edge AI & Quantization": re.compile(
-        r"\b(?:quanti[sz](?:ation|ed?|ing)|gguf|gptq|awq|tinyml|mobile inference|"
+        r"\b(?:quanti[sz](?:ation|e[ds]?|ing)|gguf|gptq|awq|tinyml|mobile inference|"
         r"inference on (?:(?:mobile|embedded|edge) )?devices?|"
         r"on[- ]device (?:ai|ml|inference|models?|llms?)|device[- ]native (?:foundation )?models?|"
         r"(?<!cutting[- ])edge (?:ai|devices?|inference))\b", re.I
@@ -601,7 +608,7 @@ def matches_category(category: str, description: str) -> bool:
         # Check capabilities such as "for running a coding agent" first.
         if AGENT_ACTION.search(description):
             return True
-        # In "tools to extend an agent framework", the framework is the target.
+        # In "tools for an agent framework", the framework is the target.
         # Keep the prefix because it may describe a separate capability.
         description = AGENT_REFERENCE.sub(r"\g<prefix> ", description)
     return signal is None or bool(signal.search(description))

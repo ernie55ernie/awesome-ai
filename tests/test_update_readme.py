@@ -2121,6 +2121,21 @@ class DiscoveryTests(unittest.TestCase):
             ),
             (
                 "AI Agents & Frameworks",
+                "Build coding agent tools",
+                "Build a coding agent with tools",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build coding agent tool",
+                "Tools for building coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin that extended a coding agent",
+                "Build a customized coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "Build tools for a coding agent",
                 "Run a self-hosted AI coding agent",
             ),
@@ -2158,6 +2173,8 @@ class DiscoveryTests(unittest.TestCase):
             ("MLOps & Data Engineering", "Serve websites", "Serve models"),
             ("Edge AI & Quantization", "Note taking with cutting-edge AI", "On-device inference"),
             ("Edge AI & Quantization", "Edge browser assistant", "Post-training quantization"),
+            ("Edge AI & Quantization", "Optimizes models", "Quantizes models"),
+            ("Edge AI & Quantization", "Optimises models", "Quantises models"),
             ("Edge AI & Quantization", "Edge native messaging", "Device-native foundation models"),
             (
                 "Edge AI & Quantization",
@@ -2194,6 +2211,26 @@ class DiscoveryTests(unittest.TestCase):
                     category, candidates, {}, datetime.now(timezone.utc) - timedelta(days=365)
                 )
                 self.assertEqual(selected, [candidates[1]])
+
+    def test_plugin_reference_verbs_do_not_establish_agent_capabilities(self):
+        category = "AI Agents & Frameworks"
+        for verb, participle in [
+            ("extends", "extending"),
+            ("enhances", "enhancing"),
+            ("customizes", "customizing"),
+            ("customises", "customising"),
+            ("configures", "configuring"),
+            ("equips", "equipping"),
+        ]:
+            for description in (
+                f"A plugin that {verb} your coding agent",
+                f"A plugin {participle} an agent framework",
+                f"A plugin that {verb} autonomous AI agents",
+            ):
+                with self.subTest(description=description):
+                    self.assertFalse(update_readme.matches_category(category, description))
+                    combined = f"{description}. Also includes an agent framework."
+                    self.assertTrue(update_readme.matches_category(category, combined))
 
     def test_reviewed_category_overrides_automatic_matches_but_not_eligibility(self):
         category = "RAG & Vector Systems"
