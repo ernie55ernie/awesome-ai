@@ -135,6 +135,9 @@ ACTIVITY_WINDOW_DAYS = 365
 UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
+# Mask the HTTP term before both action and framework checks. Keep modifiers
+# such as "user-defined" and "end-user" intact.
+HTTP_USER_AGENT = re.compile(r"(?<!-)\b(?:http-)?user(?:-|\s+)agents?\b", re.I)
 AGENT_FRAMEWORK_NOUN = r"(?:framework|harness|orchestrator|runtime|sdk|toolkit)"
 AGENT_ACCESSORY_NOUN = r"(?:extensions?|plug[- ]?ins?|skills?|add[- ]?ons?)"
 # Require a relative clause for past tense so "a customized coding agent"
@@ -145,11 +148,7 @@ AGENT_REFERENCE_VERB = (
 )
 # Keep modifiers local to the object of the verb. In "build tools for a custom
 # agent" the object is "tools", while "build custom agents" acts on agents.
-# Exclude HTTP "user agents" without rejecting "user-defined agents".
-AGENT_MODIFIER = (
-    rf"(?!(?:by|for|to|of|with|and|or|tools?|{AGENT_ACCESSORY_NOUN})\b)"
-    r"(?!user\s+agents?\b)\w[\w-]*"
-)
+AGENT_MODIFIER = rf"(?!(?:by|for|to|of|with|and|or|tools?|{AGENT_ACCESSORY_NOUN})\b)\w[\w-]*"
 AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
 AGENT_FRAMEWORK = rf"{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?"
 AGENT_TARGET = rf"(?:{AGENT_FRAMEWORK}|{AGENT_NOUN})"
@@ -157,6 +156,10 @@ AUTONOMOUS_AGENT = r"autonomous (?:ai )?agents?"
 AGENT_ACTION_VERB = r"(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))"
 AGENT_CONJUNCTION = r"(?:and|or|&)\s+"
 AGENT_LIST_SEPARATOR = rf"(?:\s*,\s*(?:{AGENT_CONJUNCTION})?|\s+{AGENT_CONJUNCTION})"
+AGENT_COORDINATED_ACTION = re.compile(
+    rf"\b(?P<action>{AGENT_ACTION_VERB})(?:{AGENT_LIST_SEPARATOR}{AGENT_REFERENCE_VERB})+\b",
+    re.I,
+)
 # A reference can govern several targets. Stop at a new predicate, as in
 # "provides plugins for coding agents and includes an agent framework".
 AGENT_PREDICATE = (
@@ -178,7 +181,7 @@ AGENT_ACCESSORY_LABEL = (
 AGENT_ACCESSORY = re.compile(
     rf"\b(?:{AGENT_TARGET}(?:['’]s?)?[\s-]+"
     rf"(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}(?:tools?|{AGENT_ACCESSORY_NOUN})\b|"
-    rf"(?:{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_REFERENCE_VERB})\s+"
+    rf"(?:{AGENT_ACCESSORY_NOUN}\s+for|for\s+use\s+with|{AGENT_REFERENCE_VERB})\s+"
     rf"(?:{AGENT_ACTION_VERB}\s+)?{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*)", re.I
 )
 # Allow conjunctions before modifiers ("voice and vision") and paired
@@ -633,6 +636,10 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
 def matches_category(category: str, description: str) -> bool:
     signal = CATEGORY_SIGNALS.get(category)
     if category == "AI Agents & Frameworks":
+        description = HTTP_USER_AGENT.sub(".", description)
+        # Reduce "build and customize" to "build" before masking accessories.
+        # This keeps the shared object available for the plugin check.
+        description = AGENT_COORDINATED_ACTION.sub(r"\g<action>", description)
         description = AGENT_ACCESSORY.sub(".", description)
         # Check capabilities such as "for running a coding agent" first.
         if AGENT_ACTION.search(description):

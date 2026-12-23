@@ -2028,6 +2028,16 @@ class DiscoveryTests(unittest.TestCase):
             ("AI Agents & Frameworks", "Skills for coding agents", "Coding agent for your terminal"),
             (
                 "AI Agents & Frameworks",
+                "Skills for use with a coding agent",
+                "Skills for use with a coding agent. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for use with an agent framework",
+                "An agent framework with plugins for use with an agent framework",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "Design tools for your AI coding agent",
                 "AI coding agent for your terminal",
             ),
@@ -2193,9 +2203,35 @@ class DiscoveryTests(unittest.TestCase):
                 "Build and deploy tools for agents",
                 "Build and deploy AI agents",
             ),
+            (
+                "AI Agents & Frameworks",
+                "Customize a coding agent",
+                "Build and customize a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin for configuring autonomous agents",
+                "A framework for building and configuring autonomous agents.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build and configure coding agent plugins",
+                "Build and configure a coding agent with plugins",
+            ),
             ("AI Agents & Frameworks", "Tools for a local agent", "Run a local agent"),
             ("AI Agents & Frameworks", "Build HTTP user agents", "Build resilient agents"),
             ("AI Agents & Frameworks", "Build HTTP user-agents", "Build user-defined agents"),
+            (
+                "AI Agents & Frameworks",
+                "An HTTP User-Agent Framework for parsing browser strings",
+                "An HTTP User-Agent Framework. Also includes an AI agent toolkit.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An HTTP user agent framework for parsing browser strings",
+                "Build user-defined agents that parse HTTP user agent strings",
+            ),
+            ("AI Agents & Frameworks", "Build an HTTP-User-Agent SDK", "Build end-user agents"),
             (
                 "AI Agents & Frameworks",
                 "Orchestrate HTTP user agents",
