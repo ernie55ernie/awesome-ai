@@ -2054,6 +2054,21 @@ class DiscoveryTests(unittest.TestCase):
             ),
             (
                 "AI Agents & Frameworks",
+                "A plugin that integrates with an agent framework",
+                "A coding agent with a plugin that integrates with an agent framework",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An extension compatible with any coding agent",
+                "An extension compatible with any coding agent. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin compatible with multi-agent systems and agent frameworks",
+                "An agent framework that integrates with a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "Design tools for your AI coding agent",
                 "AI coding agent for your terminal",
             ),
@@ -2252,6 +2267,26 @@ class DiscoveryTests(unittest.TestCase):
                 "AI Agents & Frameworks",
                 "Run tests against a coding agent",
                 "Run tests against a coding agent. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run tests against multi-agent systems",
+                "Run multi-agent systems",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Monitoring tools for multi-agent systems",
+                "Tools for building multi-agent systems",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A harness for testing multi-agent systems",
+                "Automated Penetration Testing Agentic Framework",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run checks against multi-agent systems and agent frameworks",
+                "Build and test multi-agent systems",
             ),
             (
                 "AI Agents & Frameworks",

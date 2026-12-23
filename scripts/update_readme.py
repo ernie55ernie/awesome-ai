@@ -150,7 +150,8 @@ AGENT_REFERENCE_VERB = (
 AGENT_REFERENCE_PREPOSITION = r"(?:for|from|on|against)"
 AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
 AGENT_FRAMEWORK = rf"{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?"
-AGENT_TARGET = rf"(?:{AGENT_FRAMEWORK}|{AGENT_NOUN})"
+# Keep both targets together in "multi-agent systems and agent frameworks".
+AGENT_TARGET = rf"(?:{AGENT_FRAMEWORK}|{AGENT_NOUN}(?:\s+(?:systems?|workflows?))?)"
 AUTONOMOUS_AGENT = r"autonomous (?:ai )?agents?"
 AGENT_ACTION_VERB = r"(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))"
 AGENT_PROVISION_VERB = r"(?:includes?|provides?|offers?|features?|ships?)"
@@ -176,12 +177,24 @@ AGENT_ACCESSORY_LABEL = (
     r"(?:ide|editor|browser|terminal|cli|desktop|web|vs[- ]?code|jetbrains|"
     r"vim|neovim|custom|integration|debugging|security)"
 )
+AGENT_COMPATIBILITY = (
+    r"(?:for\s+use|compatible|integrat(?:es?|ed|ing|ions?)|work(?:s|ing)?)\s+with"
+)
+# Match testing as an action or a tool's purpose. It can also be part of a
+# framework's name, as in "Automated Penetration Testing Agentic Framework".
+AGENT_TEST_VERB = r"(?:test|benchmark)(?:s|ing)?"
+AGENT_EVALUATION = (
+    rf"(?:against|(?:{AGENT_TEST_VERB}|monitoring|tracking)"
+    r"(?:\s+(?:tools?|suites?|dashboards?|frameworks?))?\s+(?:for|on|from)"
+    rf"|(?:^|(?:for|to|that|which)\s+){AGENT_TEST_VERB})"
+)
 # Defer "tools for ..." until after the action check so that "tools for
 # building agents" still describes a genuine capability.
 AGENT_ACCESSORY = re.compile(
     rf"\b(?:{AGENT_TARGET}(?:['’]s?)?[\s-]+"
     rf"(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}(?:tools?|{AGENT_ACCESSORY_NOUN})\b|"
-    rf"(?:{AGENT_ACCESSORY_NOUN}\s+for|for\s+use\s+with|{AGENT_REFERENCE_VERB})\s+"
+    rf"(?:{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_COMPATIBILITY}|{AGENT_EVALUATION}|"
+    rf"{AGENT_REFERENCE_VERB})\s+"
     rf"(?:{AGENT_ACTION_VERB}\s+)?{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*)", re.I
 )
 # Allow conjunctions before modifiers ("voice and vision") and paired
