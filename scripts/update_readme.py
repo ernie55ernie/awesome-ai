@@ -145,7 +145,11 @@ AGENT_REFERENCE_VERB = (
 )
 # Keep modifiers local to the object of the verb. In "build tools for a custom
 # agent" the object is "tools", while "build custom agents" acts on agents.
-AGENT_MODIFIER = rf"(?!(?:by|for|to|of|with|and|or|user|tools?|{AGENT_ACCESSORY_NOUN})\b)\w[\w-]*"
+# Exclude HTTP "user agents" without rejecting "user-defined agents".
+AGENT_MODIFIER = (
+    rf"(?!(?:by|for|to|of|with|and|or|tools?|{AGENT_ACCESSORY_NOUN})\b)"
+    r"(?!user\s+agents?\b)\w[\w-]*"
+)
 AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
 AGENT_FRAMEWORK = rf"{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?"
 AGENT_TARGET = rf"(?:{AGENT_FRAMEWORK}|{AGENT_NOUN})"
@@ -163,11 +167,17 @@ AGENT_MODIFIER_TERM = (
 )
 AGENT_REFERENCED_TARGET = rf"{AGENT_MODIFIER_TERM}{{0,5}}?{AGENT_TARGET}\b"
 AGENT_NEXT_TARGET = rf"(?:{AGENT_LIST_SEPARATOR}{AGENT_REFERENCED_TARGET})"
-# Mask both "agent framework plugins" and "plugins for an AI agent framework".
+# Only skip accessory labels. Arbitrary words here would also mask actual
+# capabilities such as "a coding agent calls tools" or "supports IDE plugins".
+AGENT_ACCESSORY_LABEL = (
+    r"(?:ide|editor|browser|terminal|cli|desktop|web|vs[- ]?code|jetbrains|"
+    r"vim|neovim|custom|integration|debugging|security)"
+)
 # Defer "tools for ..." until after the action check so that "tools for
 # building agents" still describes a genuine capability.
 AGENT_ACCESSORY = re.compile(
-    rf"\b(?:{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:tools?|{AGENT_ACCESSORY_NOUN})\b|"
+    rf"\b(?:{AGENT_TARGET}(?:['’]s?)?[\s-]+"
+    rf"(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}(?:tools?|{AGENT_ACCESSORY_NOUN})\b|"
     rf"(?:{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_REFERENCE_VERB})\s+"
     rf"(?:{AGENT_ACTION_VERB}\s+)?{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*)", re.I
 )

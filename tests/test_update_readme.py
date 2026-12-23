@@ -2152,6 +2152,22 @@ class DiscoveryTests(unittest.TestCase):
             ),
             (
                 "AI Agents & Frameworks",
+                "Build coding agent IDE plugins",
+                "Build coding agent IDE plugins. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A coding agent IDE plugin",
+                "A coding agent with IDE plugins",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A coding agent VS Code extension",
+                "A coding agent supports IDE plugins",
+            ),
+            ("AI Agents & Frameworks", "Build coding agent CLI tools", "A coding agent calls tools"),
+            (
+                "AI Agents & Frameworks",
                 "Build coding agent tools",
                 "Build a coding agent with tools",
             ),
@@ -2179,6 +2195,12 @@ class DiscoveryTests(unittest.TestCase):
             ),
             ("AI Agents & Frameworks", "Tools for a local agent", "Run a local agent"),
             ("AI Agents & Frameworks", "Build HTTP user agents", "Build resilient agents"),
+            ("AI Agents & Frameworks", "Build HTTP user-agents", "Build user-defined agents"),
+            (
+                "AI Agents & Frameworks",
+                "Orchestrate HTTP user agents",
+                "Orchestrate user-facing agents",
+            ),
             (
                 "AI Agents & Frameworks",
                 "Tools to extend an agent framework",
