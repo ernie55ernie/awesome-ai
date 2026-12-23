@@ -145,25 +145,41 @@ AGENT_REFERENCE_VERB = (
 )
 # Keep modifiers local to the object of the verb. In "build tools for a custom
 # agent" the object is "tools", while "build custom agents" acts on agents.
-AGENT_MODIFIER = rf"(?!(?:for|to|of|with|and|or|user|tools?|{AGENT_ACCESSORY_NOUN})\b)\w[\w-]*"
+AGENT_MODIFIER = rf"(?!(?:by|for|to|of|with|and|or|user|tools?|{AGENT_ACCESSORY_NOUN})\b)\w[\w-]*"
 AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
 AGENT_TARGET = rf"{AGENT_NOUN}(?:[\s-]+{AGENT_FRAMEWORK_NOUN}s?)?"
-# Mask both "agent framework plugins" and "plugins for an AI agent framework".
-# "Tools" is an accessory only after the agent, since "tools for building
-# agents" describes a genuine capability.
-AGENT_ACCESSORY = re.compile(
-    rf"\b(?:{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:tools?|{AGENT_ACCESSORY_NOUN})|"
-    rf"(?:{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_REFERENCE_VERB})\s+"
-    rf"(?:{AGENT_MODIFIER}\s+){{0,5}}?{AGENT_TARGET})\b", re.I
+AGENT_ACTION_VERB = r"(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))"
+AGENT_CONJUNCTION = r"(?:and|or|&)\s+"
+AGENT_LIST_SEPARATOR = rf"(?:\s*,\s*(?:{AGENT_CONJUNCTION})?|\s+{AGENT_CONJUNCTION})"
+# A reference can govern several targets. Stop at a new predicate, as in
+# "provides plugins for coding agents and includes an agent framework".
+AGENT_PREDICATE = (
+    rf"(?:{AGENT_ACTION_VERB}|includes?|provides?|offers?|features?|ships?|monitors?|tracks?)"
 )
+AGENT_MODIFIER_TERM = (
+    rf"(?:(?!{AGENT_PREDICATE}\b){AGENT_MODIFIER}(?:{AGENT_LIST_SEPARATOR}|\s+))"
+)
+AGENT_REFERENCED_TARGET = rf"{AGENT_MODIFIER_TERM}{{0,5}}?{AGENT_TARGET}\b"
+AGENT_NEXT_TARGET = rf"(?:{AGENT_LIST_SEPARATOR}{AGENT_REFERENCED_TARGET})"
+# Mask both "agent framework plugins" and "plugins for an AI agent framework".
+# Defer "tools for ..." until after the action check so that "tools for
+# building agents" still describes a genuine capability.
+AGENT_ACCESSORY = re.compile(
+    rf"\b(?:{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:tools?|{AGENT_ACCESSORY_NOUN})\b|"
+    rf"(?:{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_REFERENCE_VERB})\s+"
+    rf"(?:{AGENT_ACTION_VERB}\s+)?{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*)", re.I
+)
+# Allow conjunctions before modifiers ("voice and vision") and paired
+# verbs ("build and deploy") without crossing "tools" or "for".
 AGENT_ACTION = re.compile(
-    r"\b(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))\s+"
+    rf"\b{AGENT_ACTION_VERB}\s+(?:{AGENT_CONJUNCTION})?"
     r"(?:(?:an?|the|your|multiple)\s+)?"
-    rf"(?:{AGENT_MODIFIER}\s+){{0,4}}agents?\b", re.I
+    rf"{AGENT_MODIFIER_TERM}{{0,4}}agents?\b", re.I
 )
 AGENT_REFERENCE = re.compile(
-    rf"\b(?P<prefix>for\s+(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
-    rf"(?:coding agents?|{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?)\b", re.I
+    rf"\b(?:for\s+{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}+|"
+    rf"(?P<prefix>for\s+(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
+    rf"(?:coding agents?|{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?)\b)", re.I
 )
 
 # Require a description that supports the category for ambiguous search and seed matches.
@@ -608,8 +624,8 @@ def matches_category(category: str, description: str) -> bool:
         # Check capabilities such as "for running a coding agent" first.
         if AGENT_ACTION.search(description):
             return True
-        # In "tools for an agent framework", the framework is the target.
-        # Keep the prefix because it may describe a separate capability.
+        # Remove entire target lists. For a single reference, keep the prefix
+        # because it may describe a separate capability.
         description = AGENT_REFERENCE.sub(r"\g<prefix> ", description)
     return signal is None or bool(signal.search(description))
 

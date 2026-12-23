@@ -2091,6 +2091,31 @@ class DiscoveryTests(unittest.TestCase):
             ),
             (
                 "AI Agents & Frameworks",
+                "Plugins for coding agents and agent frameworks",
+                "Plugins for coding agents and agent frameworks. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for coding agents, autonomous agents, and agent frameworks",
+                "Provides plugins for coding agents and also builds voice agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for voice and vision agents and agent frameworks",
+                "Provides plugins for code editors and builds agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Extends coding agents or AI agent toolkits",
+                "Build voice, vision and chat agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build dashboards and monitor agents",
+                "Build dashboards and run agents",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "Tools for your coding agent toolkit.",
                 "Tools for your coding agent toolkit. Also includes an agent framework.",
             ),
@@ -2140,6 +2165,12 @@ class DiscoveryTests(unittest.TestCase):
                 "Run a self-hosted AI coding agent",
             ),
             ("AI Agents & Frameworks", "Build tools for a custom agent", "Build custom agents"),
+            ("AI Agents & Frameworks", "Build tools for agents", "Build voice and vision agents"),
+            (
+                "AI Agents & Frameworks",
+                "Build and deploy tools for agents",
+                "Build and deploy AI agents",
+            ),
             ("AI Agents & Frameworks", "Tools for a local agent", "Run a local agent"),
             ("AI Agents & Frameworks", "Build HTTP user agents", "Build resilient agents"),
             (
@@ -2211,6 +2242,14 @@ class DiscoveryTests(unittest.TestCase):
                     category, candidates, {}, datetime.now(timezone.utc) - timedelta(days=365)
                 )
                 self.assertEqual(selected, [candidates[1]])
+
+    def test_agent_actions_do_not_match_product_lists_or_passive_descriptions(self):
+        for description in (
+            "A guard for AI coding agents. Supports Grok Build, Hermes Agent, and Pi.",
+            "Independent auditing of AI agents. Run by human or the agent itself.",
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(update_readme.matches_category("AI Agents & Frameworks", description))
 
     def test_plugin_reference_verbs_do_not_establish_agent_capabilities(self):
         category = "AI Agents & Frameworks"
