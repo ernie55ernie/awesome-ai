@@ -143,31 +143,31 @@ AGENT_ACCESSORY_NOUN = r"(?:extensions?|plug[- ]?ins?|skills?|add[- ]?ons?)"
 # Require a relative clause for past tense so "a customized coding agent"
 # still describes the agent itself.
 AGENT_REFERENCE_VERB = (
-    r"(?:extend(?:s|ing)?|(?:enhanc|customi[sz]|configur)(?:es?|ing)|equip(?:s|ping)?"
-    r"|(?:that|which)\s+(?:extended|enhanced|customi[sz]ed|configured|equipped))"
+    r"(?:(?:extend|monitor|track)(?:s|ing)?|(?:enhanc|customi[sz]|configur)(?:es?|ing)"
+    r"|equip(?:s|ping)?|(?:that|which)\s+"
+    r"(?:extended|monitored|tracked|enhanced|customi[sz]ed|configured|equipped))"
 )
-# Keep modifiers local to the object of the verb. In "build tools for a custom
-# agent" the object is "tools", while "build custom agents" acts on agents.
-AGENT_MODIFIER = rf"(?!(?:by|for|to|of|with|and|or|tools?|{AGENT_ACCESSORY_NOUN})\b)\w[\w-]*"
+AGENT_REFERENCE_PREPOSITION = r"(?:for|from|on|against)"
 AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
 AGENT_FRAMEWORK = rf"{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?"
 AGENT_TARGET = rf"(?:{AGENT_FRAMEWORK}|{AGENT_NOUN})"
 AUTONOMOUS_AGENT = r"autonomous (?:ai )?agents?"
 AGENT_ACTION_VERB = r"(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))"
+AGENT_PROVISION_VERB = r"(?:includes?|provides?|offers?|features?|ships?)"
 AGENT_CONJUNCTION = r"(?:and|or|&)\s+"
 AGENT_LIST_SEPARATOR = rf"(?:\s*,\s*(?:{AGENT_CONJUNCTION})?|\s+{AGENT_CONJUNCTION})"
 AGENT_COORDINATED_ACTION = re.compile(
     rf"\b(?P<action>{AGENT_ACTION_VERB})(?:{AGENT_LIST_SEPARATOR}{AGENT_REFERENCE_VERB})+\b",
     re.I,
 )
-# A reference can govern several targets. Stop at a new predicate, as in
-# "provides plugins for coding agents and includes an agent framework".
-AGENT_PREDICATE = (
-    rf"(?:{AGENT_ACTION_VERB}|includes?|provides?|offers?|features?|ships?|monitors?|tracks?)"
+# Actions and references both stop at a new predicate or preposition.
+# Only block whole words so "on-device" remains a valid modifier.
+AGENT_PREDICATE = rf"(?:{AGENT_ACTION_VERB}|{AGENT_REFERENCE_VERB}|{AGENT_PROVISION_VERB})"
+AGENT_MODIFIER = (
+    rf"(?!(?:{AGENT_PREDICATE}|{AGENT_REFERENCE_PREPOSITION}|by|to|of|with|and|or|"
+    rf"tools?|{AGENT_ACCESSORY_NOUN})[\s,])\w[\w-]*"
 )
-AGENT_MODIFIER_TERM = (
-    rf"(?:(?!{AGENT_PREDICATE}\b){AGENT_MODIFIER}(?:{AGENT_LIST_SEPARATOR}|\s+))"
-)
+AGENT_MODIFIER_TERM = rf"(?:{AGENT_MODIFIER}(?:{AGENT_LIST_SEPARATOR}|\s+))"
 AGENT_REFERENCED_TARGET = rf"{AGENT_MODIFIER_TERM}{{0,5}}?{AGENT_TARGET}\b"
 AGENT_NEXT_TARGET = rf"(?:{AGENT_LIST_SEPARATOR}{AGENT_REFERENCED_TARGET})"
 # Only skip accessory labels. Arbitrary words here would also mask actual
@@ -193,8 +193,8 @@ AGENT_ACTION = re.compile(
     rf"{AGENT_MODIFIER_TERM}{{0,4}}(?:{AGENT_FRAMEWORK}|agents?)\b", re.I
 )
 AGENT_REFERENCE = re.compile(
-    rf"\b(?:for\s+{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}+|"
-    rf"(?P<prefix>for\s+(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
+    rf"\b(?:{AGENT_REFERENCE_PREPOSITION}\s+{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}+|"
+    rf"(?P<prefix>{AGENT_REFERENCE_PREPOSITION}\s+(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
     rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )
 
@@ -202,7 +202,8 @@ AGENT_REFERENCE = re.compile(
 CATEGORY_SIGNALS = {
     "AI Agents & Frameworks": re.compile(
         rf"\b(?:multi[- ]agents?|agent(?:ic)? {AGENT_FRAMEWORK_NOUN}s?|"
-        rf"agent orchestration|{AUTONOMOUS_AGENT}|coding agent)\b", re.I
+        rf"agent orchestration|{AUTONOMOUS_AGENT}|coding agent|"
+        rf"{AGENT_PROVISION_VERB}\s+(?:ai(?:\s+coding)?|coding)\s+agents?)\b", re.I
     ),
     "RAG & Vector Systems": re.compile(
         r"\b(?:retrieval[- ]augmented generation|retriev(?:es?|ing) context for generation|"
