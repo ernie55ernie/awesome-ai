@@ -2063,6 +2063,12 @@ class DiscoveryTests(unittest.TestCase):
                 "Tools for an autonomous coding agent",
                 "An agent framework with tools for your AI coding agent",
             ),
+            ("AI Agents & Frameworks", "Tools for autonomous AI agents", "An autonomous AI agent"),
+            (
+                "AI Agents & Frameworks",
+                "Policy enforcement for autonomous agents",
+                "Policy enforcement for autonomous agents. Also includes an agent framework.",
+            ),
             (
                 "AI Agents & Frameworks",
                 "Extensions for a coding agent framework",
@@ -2192,6 +2198,16 @@ class DiscoveryTests(unittest.TestCase):
                 "AI Agents & Frameworks",
                 "Plugins for a multi-agent framework",
                 "Plugins for a multi-agent framework. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for an agentic framework",
+                "An SDK for building a multi-agent framework",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build agentic workflows",
+                "An SDK for building an agentic framework",
             ),
             ("MLOps & Data Engineering", "Machine learning for JavaScript", "Model serving on GPUs"),
             ("MLOps & Data Engineering", "Train a speech model", "Schedule data pipelines"),

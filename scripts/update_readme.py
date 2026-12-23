@@ -147,7 +147,9 @@ AGENT_REFERENCE_VERB = (
 # agent" the object is "tools", while "build custom agents" acts on agents.
 AGENT_MODIFIER = rf"(?!(?:by|for|to|of|with|and|or|user|tools?|{AGENT_ACCESSORY_NOUN})\b)\w[\w-]*"
 AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
-AGENT_TARGET = rf"{AGENT_NOUN}(?:[\s-]+{AGENT_FRAMEWORK_NOUN}s?)?"
+AGENT_FRAMEWORK = rf"{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?"
+AGENT_TARGET = rf"(?:{AGENT_FRAMEWORK}|{AGENT_NOUN})"
+AUTONOMOUS_AGENT = r"autonomous (?:ai )?agents?"
 AGENT_ACTION_VERB = r"(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))"
 AGENT_CONJUNCTION = r"(?:and|or|&)\s+"
 AGENT_LIST_SEPARATOR = rf"(?:\s*,\s*(?:{AGENT_CONJUNCTION})?|\s+{AGENT_CONJUNCTION})"
@@ -171,22 +173,23 @@ AGENT_ACCESSORY = re.compile(
 )
 # Allow conjunctions before modifiers ("voice and vision") and paired
 # verbs ("build and deploy") without crossing "tools" or "for".
+# "Agentic" needs a framework noun, since it can also describe workflows.
 AGENT_ACTION = re.compile(
     rf"\b{AGENT_ACTION_VERB}\s+(?:{AGENT_CONJUNCTION})?"
     r"(?:(?:an?|the|your|multiple)\s+)?"
-    rf"{AGENT_MODIFIER_TERM}{{0,4}}agents?\b", re.I
+    rf"{AGENT_MODIFIER_TERM}{{0,4}}(?:{AGENT_FRAMEWORK}|agents?)\b", re.I
 )
 AGENT_REFERENCE = re.compile(
     rf"\b(?:for\s+{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}+|"
     rf"(?P<prefix>for\s+(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
-    rf"(?:coding agents?|{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?)\b)", re.I
+    rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )
 
 # Require a description that supports the category for ambiguous search and seed matches.
 CATEGORY_SIGNALS = {
     "AI Agents & Frameworks": re.compile(
         rf"\b(?:multi[- ]agents?|agent(?:ic)? {AGENT_FRAMEWORK_NOUN}s?|"
-        r"agent orchestration|autonomous (?:ai )?agents?|coding agent)\b", re.I
+        rf"agent orchestration|{AUTONOMOUS_AGENT}|coding agent)\b", re.I
     ),
     "RAG & Vector Systems": re.compile(
         r"\b(?:retrieval[- ]augmented generation|retriev(?:es?|ing) context for generation|"
