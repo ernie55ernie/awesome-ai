@@ -180,22 +180,30 @@ AGENT_ACCESSORY_LABEL = (
 AGENT_COMPATIBILITY = (
     r"(?:for\s+use|compatible|integrat(?:es?|ed|ing|ions?)|work(?:s|ing)?)\s+with"
 )
-# Match testing as an action or a tool's purpose. It can also be part of a
-# framework's name, as in "Automated Penetration Testing Agentic Framework".
 AGENT_TEST_VERB = r"(?:test|benchmark)(?:s|ing)?"
-AGENT_EVALUATION = (
-    rf"(?:against|(?:{AGENT_TEST_VERB}|monitoring|tracking)"
-    r"(?:\s+(?:tools?|suites?|dashboards?|frameworks?))?\s+(?:for|on|from)"
-    rf"|(?:^|(?:for|to|that|which)\s+){AGENT_TEST_VERB})"
+AGENT_EVALUATION_LABEL = rf"(?:{AGENT_TEST_VERB}|monitoring|tracking|evaluation)"
+AGENT_EVALUATION_TOOL = rf"{AGENT_EVALUATION_LABEL}[\s-]+(?:tools?|suites?|dashboards?|frameworks?)"
+# "Coding agent tests" can name a test suite, but in "a coding agent tests
+# code" the agent itself performs the action.
+AGENT_EVALUATION_NOUN = (
+    rf"(?:{AGENT_EVALUATION_TOOL}|benchmark|test|monitor|trackers?|evaluations?|dashboards?"
+    rf"|(?:{AGENT_EVALUATION_LABEL}|monitors)(?!\s+\w))"
 )
+AGENT_EVALUATION = (
+    rf"(?:against|(?:{AGENT_EVALUATION_TOOL}|{AGENT_EVALUATION_LABEL})"
+    rf"\s+(?:for|on|from)|(?:for|to|that|which)\s+{AGENT_TEST_VERB})"
+)
+# A test instruction can begin after an emoji, a project name and dash,
+# or a sentence boundary. Leave names such as "Penetration Testing" alone.
+AGENT_TEST_CLAUSE = rf"(?:^|[^\w\s])\s*{AGENT_TEST_VERB}"
 # Defer "tools for ..." until after the action check so that "tools for
 # building agents" still describes a genuine capability.
 AGENT_ACCESSORY = re.compile(
-    rf"\b(?:{AGENT_TARGET}(?:['’]s?)?[\s-]+"
-    rf"(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}(?:tools?|{AGENT_ACCESSORY_NOUN})\b|"
-    rf"(?:{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_COMPATIBILITY}|{AGENT_EVALUATION}|"
-    rf"{AGENT_REFERENCE_VERB})\s+"
-    rf"(?:{AGENT_ACTION_VERB}\s+)?{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*)", re.I
+    rf"\b{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}"
+    rf"(?:tools?|{AGENT_ACCESSORY_NOUN}|{AGENT_EVALUATION_NOUN})\b|"
+    rf"(?:{AGENT_TEST_CLAUSE}|\b(?:{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_COMPATIBILITY}|"
+    rf"{AGENT_EVALUATION}|{AGENT_REFERENCE_VERB}))\s+"
+    rf"(?:{AGENT_ACTION_VERB}\s+)?{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*", re.I
 )
 # Allow conjunctions before modifiers ("voice and vision") and paired
 # verbs ("build and deploy") without crossing "tools" or "for".
@@ -205,8 +213,11 @@ AGENT_ACTION = re.compile(
     r"(?:(?:an?|the|your|multiple)\s+)?"
     rf"{AGENT_MODIFIER_TERM}{{0,4}}(?:{AGENT_FRAMEWORK}|agents?)\b", re.I
 )
+# Keep "a framework for multi-agent workflows" eligible while masking
+# references such as "commands from multi-agent systems".
 AGENT_REFERENCE = re.compile(
     rf"\b(?:{AGENT_REFERENCE_PREPOSITION}\s+{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}+|"
+    rf"(?:from|on|against|tools?\s+for)\s+{AGENT_MODIFIER_TERM}{{0,5}}?multi[- ]agents?\b|"
     rf"(?P<prefix>{AGENT_REFERENCE_PREPOSITION}\s+(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
     rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )

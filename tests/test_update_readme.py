@@ -2265,6 +2265,23 @@ class DiscoveryTests(unittest.TestCase):
             ("AI Agents & Frameworks", "Run tests on AI agents", "Run on-device agents"),
             (
                 "AI Agents & Frameworks",
+                "A coding agent benchmark suite",
+                "A coding agent with a benchmark suite",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A coding agent monitoring dashboard",
+                "A coding agent monitoring dashboard. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An agent framework benchmark",
+                "An agent framework that runs benchmarks",
+            ),
+            ("AI Agents & Frameworks", "Coding agent tests", "A coding agent tests code"),
+            ("AI Agents & Frameworks", "Coding agent benchmarks", "A coding agent benchmarks models"),
+            (
+                "AI Agents & Frameworks",
                 "Run tests against a coding agent",
                 "Run tests against a coding agent. Also includes an agent framework.",
             ),
@@ -2292,6 +2309,21 @@ class DiscoveryTests(unittest.TestCase):
                 "AI Agents & Frameworks",
                 "Run shell commands from coding agents",
                 "Run coding agents that execute shell commands",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run shell commands from multi-agent systems",
+                "A framework for multi-agent workflows",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run shell commands from multi-agent systems and coding agents",
+                "Build multi-agent systems that execute shell commands",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run diagnostics on a multi-agent system",
+                "AI Agent Engineering Platform built on an Open Source TypeScript AI Agent Framework",
             ),
             ("AI Agents & Frameworks", "Build HTTP user agents", "Build resilient agents"),
             ("AI Agents & Frameworks", "Build HTTP user-agents", "Build user-defined agents"),
@@ -2390,6 +2422,16 @@ class DiscoveryTests(unittest.TestCase):
                     category, candidates, {}, datetime.now(timezone.utc) - timedelta(days=365)
                 )
                 self.assertEqual(selected, [candidates[1]])
+
+    def test_agent_evaluations_after_introductory_text(self):
+        category = "AI Agents & Frameworks"
+        for prefix in ("", "🧪 ", "Acme — ", "Acme: ", "Test suite. "):
+            for action in ("Test a coding agent", "Benchmark an agent framework"):
+                with self.subTest(prefix=prefix, action=action):
+                    description = prefix + action
+                    self.assertFalse(update_readme.matches_category(category, description))
+                    combined = description + ". Also provides a coding agent."
+                    self.assertTrue(update_readme.matches_category(category, combined))
 
     def test_agent_actions_do_not_match_product_lists_or_passive_descriptions(self):
         for description in (
