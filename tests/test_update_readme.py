@@ -2128,6 +2128,21 @@ class DiscoveryTests(unittest.TestCase):
             ("AI Agents & Frameworks", "Plugins for AI coding agents", "Orchestrate coding agents"),
             (
                 "AI Agents & Frameworks",
+                "IDE extension for a coding agent",
+                "IDE extension for running a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin for building coding agent plugins",
+                "A plugin for building coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An add-on for multi-agent systems",
+                "An add-on for orchestrating multi-agent systems",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "Skills for your coding agent harness",
                 "Toolkit for agent orchestration and coding agent workflows",
             ),
@@ -2171,6 +2186,26 @@ class DiscoveryTests(unittest.TestCase):
                 "AI Agents & Frameworks",
                 "Build dashboards and track coding agents",
                 "Build and track coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build dashboards and test coding agents",
+                "Build, run, and test coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run diagnostics and benchmark a coding agent",
+                "Run and benchmark a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build dashboards or test a coding agent",
+                "Build test agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Benchmark running a coding agent locally",
+                "An IDE extension that runs a coding agent",
             ),
             (
                 "AI Agents & Frameworks",

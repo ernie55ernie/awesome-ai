@@ -154,11 +154,13 @@ AGENT_FRAMEWORK = rf"{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?"
 AGENT_TARGET = rf"(?:{AGENT_FRAMEWORK}|{AGENT_NOUN}(?:\s+(?:systems?|workflows?))?)"
 AUTONOMOUS_AGENT = r"autonomous (?:ai )?agents?"
 AGENT_ACTION_VERB = r"(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))"
+AGENT_TEST_VERB = r"(?:test|benchmark)(?:s|ing)?"
 AGENT_PROVISION_VERB = r"(?:includes?|provides?|offers?|features?|ships?)"
 AGENT_CONJUNCTION = r"(?:and|or|&)\s+"
 AGENT_LIST_SEPARATOR = rf"(?:\s*,\s*(?:{AGENT_CONJUNCTION})?|\s+{AGENT_CONJUNCTION})"
 AGENT_COORDINATED_ACTION = re.compile(
-    rf"\b(?P<action>{AGENT_ACTION_VERB})(?:{AGENT_LIST_SEPARATOR}{AGENT_REFERENCE_VERB})+\b",
+    rf"\b(?P<action>{AGENT_ACTION_VERB})"
+    rf"(?:{AGENT_LIST_SEPARATOR}(?:{AGENT_REFERENCE_VERB}|{AGENT_TEST_VERB}))+\b",
     re.I,
 )
 # Actions and references both stop at a new predicate or preposition.
@@ -180,7 +182,6 @@ AGENT_ACCESSORY_LABEL = (
 AGENT_COMPATIBILITY = (
     r"(?:for\s+use|compatible|integrat(?:es?|ed|ing|ions?)|work(?:s|ing)?)\s+with"
 )
-AGENT_TEST_VERB = r"(?:test|benchmark)(?:s|ing)?"
 AGENT_EVALUATION_LABEL = rf"(?:{AGENT_TEST_VERB}|monitoring|tracking|evaluation)"
 AGENT_EVALUATION_TOOL = rf"{AGENT_EVALUATION_LABEL}[\s-]+(?:tools?|suites?|dashboards?|frameworks?)"
 # "Coding agent tests" can name a test suite, but in "a coding agent tests
@@ -193,17 +194,20 @@ AGENT_EVALUATION = (
     rf"(?:against|(?:{AGENT_EVALUATION_TOOL}|{AGENT_EVALUATION_LABEL})"
     rf"\s+(?:for|on|from)|(?:for|to|that|which)\s+{AGENT_TEST_VERB})"
 )
-# A test instruction can begin after an emoji, a project name and dash,
-# or a sentence boundary. Leave names such as "Penetration Testing" alone.
-AGENT_TEST_CLAUSE = rf"(?:^|[^\w\s])\s*{AGENT_TEST_VERB}"
-# Defer "tools for ..." until after the action check so that "tools for
-# building agents" still describes a genuine capability.
+# After reducing "build and test", a remaining "and test" can start a
+# separate clause. Keep modifiers such as "test" in "build test agents".
+AGENT_TEST_CLAUSE = rf"(?:(?:^|[^\w\s])\s*|\b{AGENT_CONJUNCTION}){AGENT_TEST_VERB}"
+AGENT_INDIRECT_ACTION = (
+    rf"(?:{AGENT_TEST_CLAUSE}|\b(?:{AGENT_COMPATIBILITY}|{AGENT_EVALUATION}|{AGENT_REFERENCE_VERB}))"
+    rf"(?:\s+{AGENT_ACTION_VERB})?"
+)
+# Mask "extension for a coding agent" but leave "extension for running a
+# coding agent" available for the action check, just like "tools for ...".
 AGENT_ACCESSORY = re.compile(
     rf"\b{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}"
     rf"(?:tools?|{AGENT_ACCESSORY_NOUN}|{AGENT_EVALUATION_NOUN})\b|"
-    rf"(?:{AGENT_TEST_CLAUSE}|\b(?:{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_COMPATIBILITY}|"
-    rf"{AGENT_EVALUATION}|{AGENT_REFERENCE_VERB}))\s+"
-    rf"(?:{AGENT_ACTION_VERB}\s+)?{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*", re.I
+    rf"(?:\b{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_INDIRECT_ACTION})\s+"
+    rf"{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*", re.I
 )
 # Allow conjunctions before modifiers ("voice and vision") and paired
 # verbs ("build and deploy") without crossing "tools" or "for".
