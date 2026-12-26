@@ -2028,6 +2028,21 @@ class DiscoveryTests(unittest.TestCase):
             ("AI Agents & Frameworks", "Skills for coding agents", "Coding agent for your terminal"),
             (
                 "AI Agents & Frameworks",
+                "Tools for a coding agent that runs in your terminal",
+                "Coding agent that runs in your terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for coding agents that run in your terminal",
+                "Coding agents that run in your terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Skills that give coding agents new capabilities",
+                "Open-source AI coding agents for your terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "An IDE for teams using a coding agent",
                 "An IDE for teams that includes a coding agent",
             ),
@@ -2350,6 +2365,8 @@ class DiscoveryTests(unittest.TestCase):
             ),
             ("AI Agents & Frameworks", "Coding agent tests", "A coding agent tests code"),
             ("AI Agents & Frameworks", "Coding agent benchmarks", "A coding agent benchmarks models"),
+            ("AI Agents & Frameworks", "Coding agents test suite", "Coding agents test code"),
+            ("AI Agents & Frameworks", "Coding agents benchmark", "Coding agents benchmark models"),
             (
                 "AI Agents & Frameworks",
                 "A CLI that evaluates a coding agent",
@@ -2518,7 +2535,13 @@ class DiscoveryTests(unittest.TestCase):
         for prefix in ("", "🧪 ", "Acme — ", "Acme: ", "Test suite. "):
             for action in (
                 "Test a coding agent",
+                "This CLI tests a coding agent",
+                "This tool tests coding agents",
                 "Benchmark an agent framework",
+                "This CLI benchmarks an agent framework",
+                "These tools benchmark a coding agent",
+                "Benchmark the performance of an agent framework",
+                "This CLI benchmarks the performance of a coding agent",
                 "Evaluate an agent framework",
                 "Evaluation of an agent framework",
                 "Evaluations of multi-agent systems",

@@ -154,7 +154,8 @@ AGENT_FRAMEWORK = rf"{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?"
 AGENT_TARGET = rf"(?:{AGENT_FRAMEWORK}|{AGENT_NOUN}(?:\s+(?:systems?|workflows?))?)"
 AUTONOMOUS_AGENT = r"autonomous (?:ai )?agents?"
 AGENT_ACTION_VERB = r"(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))"
-AGENT_TEST_VERB = r"(?:test|benchmark)(?:s|ing)?"
+AGENT_TEST_ROOT = r"(?:test|benchmark)"
+AGENT_TEST_VERB = rf"{AGENT_TEST_ROOT}(?:s|ing)?"
 AGENT_PROVISION_VERB = r"(?:includes?|provides?|offers?|features?|ships?)"
 AGENT_CONJUNCTION = r"(?:and|or|&)\s+"
 AGENT_LIST_SEPARATOR = rf"(?:\s*,\s*(?:{AGENT_CONJUNCTION})?|\s+{AGENT_CONJUNCTION})"
@@ -191,21 +192,28 @@ AGENT_COMPATIBILITY = (
 )
 AGENT_EVALUATION_LABEL = rf"(?:{AGENT_TEST_VERB}|monitoring|tracking|evaluations?)"
 AGENT_EVALUATION_TOOL = rf"{AGENT_EVALUATION_LABEL}[\s-]+(?:tools?|suites?|dashboards?|frameworks?)"
-# "Coding agent tests" can name a test suite, but in "a coding agent tests
-# code" the agent itself performs the action.
+# "Coding agent tests" can name a test suite. In "a coding agent tests code"
+# or "coding agents test code", the agents themselves perform the action.
 AGENT_EVALUATION_NOUN = (
-    rf"(?:{AGENT_EVALUATION_TOOL}|benchmark|test|monitor|trackers?|evaluations?|dashboards?"
+    rf"(?:{AGENT_EVALUATION_TOOL}|(?<!agents\s){AGENT_TEST_ROOT}"
+    rf"|monitor|trackers?|evaluations?|dashboards?"
     rf"|(?:{AGENT_EVALUATION_LABEL}|monitors)(?!\s+\w))"
 )
 AGENT_EVALUATION = (
     rf"(?:against|(?:{AGENT_EVALUATION_TOOL}|{AGENT_EVALUATION_LABEL})"
     rf"\s+(?:for|on|from|of)|(?:for|to|that|which)\s+{AGENT_TEST_VERB})"
 )
-# After reducing "build and test", a remaining "and test" can start a
-# separate clause. Keep modifiers such as "test" in "build test agents".
-AGENT_TEST_CLAUSE = rf"(?:(?:^|[^\w\s])\s*|\b{AGENT_CONJUNCTION}){AGENT_TEST_VERB}"
+AGENT_CLAUSE_START = r"(?:^|[^\w\s])\s*"
+# A verb ending in "s" or followed by a determiner can follow a subject.
+# Keep "test" as a modifier in "build test agents".
+AGENT_TEST_CLAUSE = (
+    rf"(?:(?:{AGENT_CLAUSE_START}|\b{AGENT_CONJUNCTION}){AGENT_TEST_VERB}"
+    rf"|\b{AGENT_TEST_ROOT}(?:s|(?=\s+(?:an?|the|your|our|any)\s)))"
+)
 AGENT_INDIRECT_ACTION = (
     rf"(?:{AGENT_TEST_CLAUSE}|\b(?:{AGENT_COMPATIBILITY}|{AGENT_EVALUATION}|{AGENT_REFERENCE_VERB}))"
+    # An evaluation may target a property, as in "benchmark the performance of".
+    rf"(?:\s+(?:{AGENT_MODIFIER}\s+){{1,3}}of)?"
     rf"(?:\s+{AGENT_ACTION_VERB})?"
 )
 # Match support from the accessory side only. An agent can itself support
@@ -240,6 +248,9 @@ AGENT_REFERENCE = re.compile(
 # Require a description that supports the category for ambiguous search and seed matches.
 CATEGORY_SIGNALS = {
     "AI Agents & Frameworks": re.compile(
+        # Plural subjects describe the project itself. Mid-sentence mentions
+        # such as "give coding agents new skills" need a separate capability.
+        rf"{AGENT_CLAUSE_START}(?:(?:open[- ]source|local|autonomous|ai)\s+)*coding agents\b|"
         rf"\b(?:multi[- ]agents?|agent(?:ic)? {AGENT_FRAMEWORK_NOUN}s?|"
         rf"agent orchestration|{AUTONOMOUS_AGENT}|coding agent|"
         rf"{AGENT_PROVISION_VERB}\s+(?:ai(?:\s+coding)?|coding)\s+agents?)\b", re.I
