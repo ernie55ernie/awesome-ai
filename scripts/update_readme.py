@@ -143,9 +143,9 @@ AGENT_ACCESSORY_NOUN = r"(?:extensions?|plug[- ]?ins?|skills?|add[- ]?ons?)"
 # Require a relative clause for past tense so "a customized coding agent"
 # still describes the agent itself.
 AGENT_REFERENCE_VERB = (
-    r"(?:(?:extend|monitor|track)(?:s|ing)?|(?:enhanc|customi[sz]|configur)(?:es?|ing)"
+    r"(?:(?:extend|monitor|track)(?:s|ing)?|(?:enhanc|customi[sz]|configur|evaluat)(?:es?|ing)"
     r"|equip(?:s|ping)?|(?:that|which)\s+"
-    r"(?:extended|monitored|tracked|enhanced|customi[sz]ed|configured|equipped))"
+    r"(?:extended|monitored|tracked|enhanced|customi[sz]ed|configured|equipped|evaluated))"
 )
 AGENT_REFERENCE_PREPOSITION = r"(?:for|from|on|against)"
 AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
@@ -160,7 +160,9 @@ AGENT_CONJUNCTION = r"(?:and|or|&)\s+"
 AGENT_LIST_SEPARATOR = rf"(?:\s*,\s*(?:{AGENT_CONJUNCTION})?|\s+{AGENT_CONJUNCTION})"
 AGENT_COORDINATED_ACTION = re.compile(
     rf"\b(?P<action>{AGENT_ACTION_VERB})"
-    rf"(?:{AGENT_LIST_SEPARATOR}(?:{AGENT_REFERENCE_VERB}|{AGENT_TEST_VERB}))+\b",
+    rf"(?:{AGENT_LIST_SEPARATOR}(?:{AGENT_REFERENCE_VERB}|{AGENT_TEST_VERB}))+"
+    # Keep the conjunction but drop the Oxford comma in "build, test, and deploy".
+    rf"(?:\s*,\s*(?={AGENT_CONJUNCTION})|\s+)",
     re.I,
 )
 # Actions and references both stop at a new predicate or preposition.
@@ -668,7 +670,7 @@ def matches_category(category: str, description: str) -> bool:
         description = HTTP_USER_AGENT.sub(".", description)
         # Reduce "build and customize" to "build" before masking accessories.
         # This keeps the shared object available for the plugin check.
-        description = AGENT_COORDINATED_ACTION.sub(r"\g<action>", description)
+        description = AGENT_COORDINATED_ACTION.sub(r"\g<action> ", description)
         description = AGENT_ACCESSORY.sub(".", description)
         # Check capabilities such as "for running a coding agent" first.
         if AGENT_ACTION.search(description):

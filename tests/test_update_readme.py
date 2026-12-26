@@ -2282,6 +2282,16 @@ class DiscoveryTests(unittest.TestCase):
             ),
             (
                 "AI Agents & Frameworks",
+                "Build, test, and deploy tools for AI agents",
+                "Build, test, and deploy AI agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build, test and deploy plugins for AI agents",
+                "Build, test and deploy AI agents",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "Customize a coding agent",
                 "Build and customize a coding agent",
             ),
@@ -2315,6 +2325,26 @@ class DiscoveryTests(unittest.TestCase):
             ),
             ("AI Agents & Frameworks", "Coding agent tests", "A coding agent tests code"),
             ("AI Agents & Frameworks", "Coding agent benchmarks", "A coding agent benchmarks models"),
+            (
+                "AI Agents & Frameworks",
+                "A CLI that evaluates a coding agent",
+                "A coding agent that evaluates code",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "This tool evaluates an agent framework",
+                "A coding agent evaluates tools",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A tool that evaluated a coding agent",
+                "Build an evaluated coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A harness for evaluating multi-agent systems",
+                "Build and evaluate coding agents",
+            ),
             (
                 "AI Agents & Frameworks",
                 "Run tests against a coding agent",
@@ -2461,7 +2491,11 @@ class DiscoveryTests(unittest.TestCase):
     def test_agent_evaluations_after_introductory_text(self):
         category = "AI Agents & Frameworks"
         for prefix in ("", "🧪 ", "Acme — ", "Acme: ", "Test suite. "):
-            for action in ("Test a coding agent", "Benchmark an agent framework"):
+            for action in (
+                "Test a coding agent",
+                "Benchmark an agent framework",
+                "Evaluate an agent framework",
+            ):
                 with self.subTest(prefix=prefix, action=action):
                     description = prefix + action
                     self.assertFalse(update_readme.matches_category(category, description))
