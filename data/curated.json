@@ -15,6 +15,34 @@
     "category": "Large Language Models (LLMs)",
     "description": "Serve language and vision-language models or generate rollouts for reinforcement learning."
   },
+  "ultralytics/ultralytics": {
+    "category": "Computer Vision",
+    "description": "Train YOLO models to detect objects, segment individual instances or estimate poses."
+  },
+  "roboflow/supervision": {
+    "category": "Computer Vision",
+    "description": "Draw bounding boxes on video frames and count detected objects as they cross a line."
+  },
+  "openai/whisper": {
+    "category": "Audio & Speech Processing",
+    "description": "Transcribe recordings in their original language or translate speech into English with a multilingual model."
+  },
+  "k2-fsa/sherpa-onnx": {
+    "category": "Audio & Speech Processing",
+    "description": "Add offline speech recognition, voice synthesis and speaker identification to mobile or embedded apps."
+  },
+  "Comfy-Org/ComfyUI": {
+    "category": "Generative Art & Video",
+    "description": "Connect visual nodes to build and reuse image and video generation workflows without writing code."
+  },
+  "huggingface/diffusers": {
+    "category": "Generative Art & Video",
+    "description": "Generate images from text in Python and swap diffusion models or schedulers to compare results."
+  },
+  "Wan-Video/Wan2.2": {
+    "category": "Generative Art & Video",
+    "description": "Generate 720p video from a text prompt or animate a still image with the 5B model."
+  },
   "langchain-ai/langchain": {
     "category": "AI Agents & Frameworks",
     "description": "Build agents that call tools and switch between model providers through a common interface."
@@ -22,6 +50,62 @@
   "modelcontextprotocol/python-sdk": {
     "category": "AI Agents & Frameworks",
     "description": "Build Python clients and servers that exchange tools, prompts and resources over the Model Context Protocol."
+  },
+  "langchain-ai/langgraph": {
+    "category": "AI Agents & Frameworks",
+    "description": "Build agents that save workflow state, pause for human review and resume after interruptions."
+  },
+  "crewAIInc/crewAI": {
+    "category": "AI Agents & Frameworks",
+    "description": "Assign roles and tasks to cooperating agents and coordinate their work with event-driven Python workflows."
+  },
+  "cline/cline": {
+    "category": "AI Agents & Frameworks",
+    "description": "Review a coding agent's proposed edits in your editor and approve terminal commands as it works."
+  },
+  "run-llama/llama_index": {
+    "category": "RAG & Vector Systems",
+    "description": "Index your documents and retrieve relevant passages to answer questions with a language model."
+  },
+  "qdrant/qdrant": {
+    "category": "RAG & Vector Systems",
+    "description": "Search embeddings by similarity and filter matches by metadata such as language or document type."
+  },
+  "infiniflow/ragflow": {
+    "category": "RAG & Vector Systems",
+    "description": "Extract text and tables from documents and trace generated answers back to the source passages."
+  },
+  "microsoft/graphrag": {
+    "category": "RAG & Vector Systems",
+    "description": "Build a knowledge graph from text to answer questions about relationships across documents."
+  },
+  "chroma-core/chroma": {
+    "category": "RAG & Vector Systems",
+    "description": "Index a collection of documents and find similar passages with a text query or your own embeddings."
+  },
+  "deepset-ai/haystack": {
+    "category": "RAG & Vector Systems",
+    "description": "Connect retrievers, routers and language models in a Python pipeline for document search and question answering."
+  },
+  "mlflow/mlflow": {
+    "category": "MLOps & Data Engineering",
+    "description": "Compare parameters and metrics across training runs and register model versions for deployment."
+  },
+  "apache/airflow": {
+    "category": "MLOps & Data Engineering",
+    "description": "Define task dependencies in Python, schedule data pipelines and investigate failed runs in a web interface."
+  },
+  "treeverse/dvc": {
+    "category": "MLOps & Data Engineering",
+    "description": "Track dataset and model versions in Git while keeping large files in remote storage."
+  },
+  "HumanSignal/label-studio": {
+    "category": "MLOps & Data Engineering",
+    "description": "Annotate text, images, audio and video in a browser and export the labels for model training."
+  },
+  "PrefectHQ/prefect": {
+    "category": "MLOps & Data Engineering",
+    "description": "Turn Python functions into data pipelines that retry failed tasks and respond to events."
   },
   "allenai/dolma": {
     "category": "Datasets & Training Data",
@@ -39,9 +123,25 @@
     "category": "Datasets & Training Data",
     "description": "Test coding agents against real GitHub issues and check their proposed patches with repository tests."
   },
+  "onyx-dot-app/EnterpriseRAG-Bench": {
+    "category": "Datasets & Training Data",
+    "description": "Test retrieval on 500 questions about a fictional company using its simulated emails, chats and documents."
+  },
   "Farama-Foundation/Gymnasium": {
     "category": "Reinforcement Learning",
     "description": "Train and compare reinforcement learning agents across environments that share a standard Python API."
+  },
+  "DLR-RM/stable-baselines3": {
+    "category": "Reinforcement Learning",
+    "description": "Train agents in Gymnasium environments with PyTorch implementations of PPO, DQN and other algorithms."
+  },
+  "Farama-Foundation/PettingZoo": {
+    "category": "Reinforcement Learning",
+    "description": "Test multiple agents in cooperative or competitive environments where they take turns or act simultaneously."
+  },
+  "huggingface/trl": {
+    "category": "Reinforcement Learning",
+    "description": "Fine-tune language models with group relative policy optimization using rewards for generated answers."
   },
   "tensorflow/tensorflow": {
     "category": "Machine Learning Frameworks",
@@ -72,19 +172,45 @@
     "category": "Ethics, Safety & Alignment",
     "description": "Fine-tune chat models on preference data with recipes for direct preference optimization."
   },
+  "whitecircle/rise": {
+    "category": "Ethics, Safety & Alignment",
+    "description": "Evaluate the safeguards of text-to-image models by comparing automated red-teaming strategies."
+  },
+  "alibaba/MNN": {
+    "category": "Edge AI & Quantization",
+    "description": "Run language and multimodal models locally on Android and iOS devices."
+  },
+  "bitsandbytes-foundation/bitsandbytes": {
+    "category": "Edge AI & Quantization",
+    "description": "Reduce memory use in PyTorch with 8-bit optimizers or fine-tune 4-bit language models with QLoRA."
+  },
+  "NVIDIA/Model-Optimizer": {
+    "category": "Edge AI & Quantization",
+    "description": "Quantize pretrained language models and export checkpoints for inference with TensorRT-LLM or vLLM."
+  },
+  "nunchux-ai/nunchaku": {
+    "category": "Edge AI & Quantization",
+    "description": "Run 4-bit diffusion models such as FLUX and Qwen-Image on NVIDIA GPUs with SVDQuant."
+  },
   "FoundationAgents/MetaGPT": {
     "exclude_from": ["Large Language Models (LLMs)"]
   },
   "AstrBotDevs/AstrBot": {
     "exclude_from": ["Large Language Models (LLMs)"]
   },
-  "langchain-ai/langgraph": {
+  "The-Vibe-Company/quivr": {
+    "exclude_from": ["Large Language Models (LLMs)"]
+  },
+  "yamadashy/repomix": {
     "exclude_from": ["Large Language Models (LLMs)"]
   },
   "Skyvern-AI/skyvern": {
     "exclude_from": ["Computer Vision"]
   },
   "Evil0ctal/Douyin_TikTok_Download_API": {
+    "exclude_from": ["Audio & Speech Processing"]
+  },
+  "hankcs/HanLP": {
     "exclude_from": ["Audio & Speech Processing"]
   },
   "QwenAudio/CosyVoice": {
@@ -124,6 +250,15 @@
     "exclude_from": ["Ethics, Safety & Alignment"]
   },
   "microsoft/semantic-kernel": {
+    "exclude_from": ["Edge AI & Quantization"]
+  },
+  "tianma-if/edgeever": {
+    "exclude_from": ["Edge AI & Quantization"]
+  },
+  "cactus-compute/jacobi": {
+    "exclude_from": ["Edge AI & Quantization"]
+  },
+  "sybil-solutions/inference-optimisation-skill": {
     "exclude_from": ["Edge AI & Quantization"]
   }
 }
