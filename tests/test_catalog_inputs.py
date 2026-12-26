@@ -15,7 +15,7 @@ def validate_seed(line):
         return
     source, separator, category = line.partition("|")
     match = update_readme.GITHUB_REPO_RE.fullmatch(source.strip().removesuffix("/"))
-    if not match or any(part in {".", ".."} for part in match.groups()):
+    if not match or not update_readme.is_valid_repo_name("/".join(match.groups())):
         raise ValueError("Expected a GitHub repository URL")
     if separator and category.strip() not in update_readme.CATEGORIES:
         raise ValueError(f"Unknown seed category: {category.strip()!r}")

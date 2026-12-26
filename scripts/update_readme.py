@@ -153,7 +153,8 @@ AGENT_REFERENCE_VERB = (
     r"|equip(?:s|ping)?|(?:that|which)\s+"
     r"(?:extended|monitored|tracked|enhanced|customi[sz]ed|configured|equipped|evaluated))"
 )
-AGENT_REFERENCE_PREPOSITION = r"(?:for|from|on|against)"
+AGENT_CONTEXT_PREPOSITION = r"(?:from|on|in|inside|within|against)"
+AGENT_REFERENCE_PREPOSITION = rf"(?:for|{AGENT_CONTEXT_PREPOSITION})"
 AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
 AGENT_FRAMEWORK = rf"{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?"
 # Keep both targets together in "multi-agent systems and agent frameworks".
@@ -200,11 +201,16 @@ AGENT_EVALUATION_LABEL = rf"(?:{AGENT_TEST_VERB}|monitoring|tracking|evaluations
 AGENT_EVALUATION_TOOL = rf"{AGENT_EVALUATION_LABEL}[\s-]+(?:tools?|suites?|dashboards?|frameworks?)"
 # A preposition in "coding agent benchmarks for Python" introduces a qualifier.
 # A direct object in "a coding agent benchmarks models" makes it a verb.
-AGENT_EVALUATION_QUALIFIER = rf"(?:{AGENT_REFERENCE_PREPOSITION}|of|in|with|by)"
+AGENT_EVALUATION_QUALIFIER = rf"(?:{AGENT_REFERENCE_PREPOSITION}|of|with|by)"
+AGENT_EVALUATION_ITEM = rf"(?:{AGENT_EVALUATION_LABEL}|monitors)"
+AGENT_NEXT_EVALUATION = rf"(?:{AGENT_LIST_SEPARATOR}{AGENT_EVALUATION_ITEM}\b)"
 AGENT_EVALUATION_NOUN = (
     rf"(?:{AGENT_EVALUATION_TOOL}|(?<!agents\s){AGENT_TEST_ROOT}"
     rf"|monitor|trackers?|evaluations?|dashboards?"
-    rf"|(?:{AGENT_EVALUATION_LABEL}|monitors)(?=\s*(?:$|[^\w\s]|{AGENT_EVALUATION_QUALIFIER}\s)))"
+    # Check the whole list because "tests and benchmarks" can still take a
+    # direct object, including when the separator is a comma or "&".
+    rf"|{AGENT_EVALUATION_ITEM}{AGENT_NEXT_EVALUATION}*(?!{AGENT_NEXT_EVALUATION})"
+    rf"(?=\s*(?:$|[^\w\s]|{AGENT_EVALUATION_QUALIFIER}\s)))"
 )
 AGENT_EVALUATION = (
     rf"(?:against|(?:{AGENT_EVALUATION_TOOL}|{AGENT_EVALUATION_LABEL})"
@@ -252,11 +258,18 @@ AGENT_ACTION = re.compile(
     rf"(?:(?:{AGENT_MODIFIER}\s+){{0,2}}{AGENT_GROUP}\s+of\s+)?"
     rf"{AGENT_MODIFIER_TERM}{{0,4}}(?:{AGENT_FRAMEWORK}|agents?)\b", re.I
 )
-# Keep "a framework for multi-agent workflows" eligible while masking
-# references such as "commands from multi-agent systems".
+# A framework for multi-agent workflows still qualifies when it lists
+# additional targets. Check this before removing references introduced by "for".
+AGENT_WORKFLOW_FRAMEWORK = re.compile(
+    rf"\b{AGENT_FRAMEWORK_NOUN}s?\s+for\s+{AGENT_MODIFIER_TERM}{{0,5}}?"
+    r"multi[- ]agents?\s+(?:workflows?|systems?)\b", re.I
+)
 AGENT_REFERENCE = re.compile(
-    rf"\b(?:{AGENT_REFERENCE_PREPOSITION}\s+{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}+|"
-    rf"(?:from|on|against|tools?\s+for)\s+{AGENT_MODIFIER_TERM}{{0,5}}?multi[- ]agents?\b|"
+    # Start at "tools" so the single-target branch cannot consume only the
+    # first item of "tools for multi-agent workflows and an agent framework".
+    rf"\b(?:(?:{AGENT_REFERENCE_PREPOSITION}|tools?\s+for)\s+"
+    rf"{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}+|"
+    rf"(?:{AGENT_CONTEXT_PREPOSITION}|tools?\s+for)\s+{AGENT_MODIFIER_TERM}{{0,5}}?multi[- ]agents?\b|"
     rf"(?P<prefix>{AGENT_REFERENCE_PREPOSITION}\s+(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
     rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )
@@ -384,7 +397,7 @@ def parse_github_response(response: requests.Response, *, search: bool) -> dict[
     else:
         items = [payload]
     for item in items:
-        if not isinstance(item, dict) or not REPO_NAME.fullmatch(str(item.get("full_name", ""))):
+        if not isinstance(item, dict) or not is_valid_repo_name(item.get("full_name")):
             if not search and is_explicitly_nonpublic(payload):
                 # The request still identifies the seed to suppress. An invalid
                 # destination cannot confirm or replace its saved redirect.
@@ -566,7 +579,9 @@ def load_local_data() -> dict[str, Any]:
             return {
                 name: catalog_record(repo)
                 for name, repo in data.items()
-                if is_public_repo(repo) and is_valid_repo_name(repo.get("full_name"))
+                if is_valid_repo_name(name)
+                and is_public_repo(repo)
+                and is_valid_repo_name(repo.get("full_name"))
             }
     return {}
 
@@ -590,11 +605,7 @@ def load_seed_redirects() -> dict[str, str]:
         raise ValueError(f"Expected a mapping of seed names to destinations in {path}")
     redirects = {}
     for name, target in stored.items():
-        if (
-            not REPO_NAME.fullmatch(name)
-            or not isinstance(target, str)
-            or not REPO_NAME.fullmatch(target)
-        ):
+        if not is_valid_repo_name(name) or not is_valid_repo_name(target):
             raise ValueError(f"Invalid repository name in {path}")
         key, destination = name.casefold(), target.casefold()
         if key == destination or key in redirects:
@@ -664,7 +675,7 @@ def load_curation() -> dict[str, dict[str, Any]]:
     rules = {}
     for name, rule in records.items():
         key = name.casefold()
-        if not REPO_NAME.fullmatch(name) or key in rules or not isinstance(rule, dict):
+        if not is_valid_repo_name(name) or key in rules or not isinstance(rule, dict):
             raise ValueError(f"Invalid or duplicate repository in {path}: {name}")
         if "exclude_from" in rule:
             categories = rule["exclude_from"]
@@ -722,7 +733,7 @@ def matches_category(category: str, description: str) -> bool:
         description = AGENT_COORDINATED_ACTION.sub(r"\g<action> ", description)
         description = AGENT_ACCESSORY.sub(".", description)
         # Check capabilities such as "for running a coding agent" first.
-        if AGENT_ACTION.search(description):
+        if AGENT_ACTION.search(description) or AGENT_WORKFLOW_FRAMEWORK.search(description):
             return True
         # Remove entire target lists. For a single reference, keep the prefix
         # because it may describe a separate capability.
@@ -745,11 +756,13 @@ def rank_category(
     }
     candidates = {}
     for repo in repos:
-        name = repo.get("full_name", "")
-        key = name.casefold()
-        rule = rules.get(key, {})
-        if not REPO_NAME.fullmatch(name) or redirects.get(key, key) in excluded:
+        name = repo.get("full_name")
+        if not is_valid_repo_name(name):
             continue
+        key = name.casefold()
+        if redirects.get(key, key) in excluded:
+            continue
+        rule = rules.get(key, {})
         if "category" in rule:
             if rule["category"] != category:
                 continue
@@ -786,7 +799,7 @@ def load_history(path: Path, today: dt.date) -> dict[str, dict[str, int]]:
         if (today - date).days > MAX_BASELINE_AGE:
             continue
         for name, count in snapshot.items():
-            if not REPO_NAME.fullmatch(name) or type(count) is not int or count < 0:
+            if not is_valid_repo_name(name) or type(count) is not int or count < 0:
                 raise ValueError(f"Invalid star count or repository for {day}: {name}")
         recent[day] = snapshot
     return recent
@@ -997,8 +1010,9 @@ def read_seed_sources() -> list[tuple[str, str]]:
         if not match:
             continue
 
-        owner, name = match.groups()
-        full_name = f"{owner}/{name}"
+        full_name = "/".join(match.groups())
+        if not is_valid_repo_name(full_name):
+            continue
         category = category.strip()
         if separator and category not in CATEGORIES:
             print(f"Skipping seed on line {line_number} with unknown category.", file=sys.stderr)

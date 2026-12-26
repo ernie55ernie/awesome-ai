@@ -410,9 +410,11 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertEqual(update_readme.load_seed_redirects(), {})
         self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
 
-    def test_duplicate_editorial_keys_stop_refresh_before_fetching(self):
+    def test_invalid_editorial_keys_stop_refresh_before_fetching(self):
         self.get.side_effect = AssertionError("Invalid curation must stop before GitHub requests")
         for entry in (
+            '"owner/..": {"category": "Test category", "description": "Pick"}',
+            '"./repo": {"exclude_from": ["Test category"]}',
             '"owner/tool": {"exclude_from": ["Test category"]}, '
             '"owner/tool": {"category": "Test category", "description": "Pick"}',
             '"owner/tool": {"exclude_from": ["Test category"]}, '
@@ -425,12 +427,14 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assertEqual(update_readme.main(), 1)
                 self.assert_catalog_unchanged()
 
-    def test_duplicate_weekly_history_keys_stop_refresh_before_fetching(self):
+    def test_invalid_weekly_history_keys_stop_refresh_before_fetching(self):
         day = datetime.now(timezone.utc).date() - timedelta(days=7)
         redirects = b'{"old/repo": "previous/repo"}\n'
         self.redirects_path.write_bytes(redirects)
         self.get.side_effect = AssertionError("Invalid history must stop before GitHub requests")
         for history in (
+            f'{{"{day}": {{"owner/.": 100}}}}',
+            f'{{"{day}": {{"../repo": 100}}}}',
             f'{{"{day}": {{"owner/tool": 100}}, "{day}": {{"owner/tool": 200}}}}',
             f'{{"{day}": {{"owner/tool": 100, "owner/tool": 200}}}}',
             f'{{"{day}": {{"owner/tool": 100, "Owner/Tool": 200}}}}',
@@ -1530,7 +1534,7 @@ class UpdateReadmeTests(unittest.TestCase):
 
     def test_cache_requires_a_canonical_name_but_allows_aliases(self):
         target = repository("new/project")
-        cache = {"old/project": target}
+        cache = {"old/project": target, "old/..": target}
         for i, name in enumerate((None, 42, "", "no-owner", "owner/repo/path", "owner/..")):
             cache[f"bad/repo-{i}"] = target | {"full_name": name}
         self.data_path.write_text(json.dumps(cache), encoding="utf-8")
@@ -1787,6 +1791,7 @@ class UpdateReadmeTests(unittest.TestCase):
     def test_invalid_redirects_preserve_previous_publication(self):
         for stored in (
             '[]', '{"old/repo": null}', '{"old/repo": "OLD/Repo"}',
+            '{"../repo": "new/repo"}', '{"old/repo": "new/.."}',
             '{"old/repo": "a/b", "OLD/REPO": "b/c"}',
         ):
             with self.subTest(stored=stored):
@@ -1955,6 +1960,18 @@ class UpdateReadmeTests(unittest.TestCase):
                     [seed_url] * attempts,
                 )
                 self.assertEqual([call.args[0] for call in self.sleep.call_args_list], waits)
+
+    def test_seed_sources_skip_dot_segments_but_keep_dotted_names(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/owner/..\n"
+            "https://github.com/./repo | Test category\n"
+            "https://github.com/owner/.github\n"
+            "https://github.com/owner/repo.py | Test category\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(update_readme.read_seed_sources(), [
+            ("owner/.github", ""), ("owner/repo.py", "Test category"),
+        ])
 
     def test_missing_optional_seed_still_allows_catalog_update(self):
         self.seed_sources_path.write_text(
@@ -2135,6 +2152,21 @@ class DiscoveryTests(unittest.TestCase):
             ),
             (
                 "AI Agents & Frameworks",
+                "An IDE plugin that runs in a coding agent",
+                "An IDE plugin that runs a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An IDE plugin that runs in a multi-agent system",
+                "An IDE plugin that runs a multi-agent system",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An extension running inside an agent framework",
+                "A coding agent that runs in an IDE",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "A plugin to support a coding agent",
                 "A plugin to support running a coding agent",
             ),
@@ -2256,6 +2288,21 @@ class DiscoveryTests(unittest.TestCase):
                 "AI Agents & Frameworks",
                 "Plugins for coding agents and agent frameworks",
                 "Plugins for coding agents and agent frameworks. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for multi-agent workflows and coding agents",
+                "A framework for multi-agent workflows and coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for multi-agent workflows and an agent framework",
+                "A framework for coding agents and multi-agent workflows",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for multi-agent workflows and coding agents",
+                "An agent framework with plugins for multi-agent workflows and coding agents",
             ),
             (
                 "AI Agents & Frameworks",
@@ -2447,6 +2494,21 @@ class DiscoveryTests(unittest.TestCase):
             ),
             ("AI Agents & Frameworks", "Coding agent tests", "A coding agent tests code"),
             ("AI Agents & Frameworks", "Coding agent benchmarks", "A coding agent benchmarks models"),
+            (
+                "AI Agents & Frameworks",
+                "Run coding agent benchmarks and tests",
+                "A coding agent benchmarks and tests models",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run coding agent tests and benchmarks",
+                "A coding agent tests and benchmarks models",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run coding agent tests & benchmarks on Linux",
+                "A coding agent tests & benchmarks models on Linux",
+            ),
             (
                 "AI Agents & Frameworks",
                 "A suite of coding agent benchmarks for Python",
