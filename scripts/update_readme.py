@@ -192,12 +192,13 @@ AGENT_COMPATIBILITY = (
 )
 AGENT_EVALUATION_LABEL = rf"(?:{AGENT_TEST_VERB}|monitoring|tracking|evaluations?)"
 AGENT_EVALUATION_TOOL = rf"{AGENT_EVALUATION_LABEL}[\s-]+(?:tools?|suites?|dashboards?|frameworks?)"
-# "Coding agent tests" can name a test suite. In "a coding agent tests code"
-# or "coding agents test code", the agents themselves perform the action.
+# A preposition in "coding agent benchmarks for Python" introduces a qualifier.
+# A direct object in "a coding agent benchmarks models" makes it a verb.
+AGENT_EVALUATION_QUALIFIER = rf"(?:{AGENT_REFERENCE_PREPOSITION}|of|in|with|by)"
 AGENT_EVALUATION_NOUN = (
     rf"(?:{AGENT_EVALUATION_TOOL}|(?<!agents\s){AGENT_TEST_ROOT}"
     rf"|monitor|trackers?|evaluations?|dashboards?"
-    rf"|(?:{AGENT_EVALUATION_LABEL}|monitors)(?!\s+\w))"
+    rf"|(?:{AGENT_EVALUATION_LABEL}|monitors)(?=\s*(?:$|[^\w\s]|{AGENT_EVALUATION_QUALIFIER}\s)))"
 )
 AGENT_EVALUATION = (
     rf"(?:against|(?:{AGENT_EVALUATION_TOOL}|{AGENT_EVALUATION_LABEL})"
@@ -220,7 +221,7 @@ AGENT_INDIRECT_ACTION = (
 # plugins, and a plugin that supports running agents has an explicit action.
 AGENT_ACCESSORY_PREFIX = (
     rf"{AGENT_ACCESSORY_NOUN}\s+"
-    r"(?:for|(?:(?:that|which)\s+)?support(?:s|ing)?|with\s+support\s+for)"
+    r"(?:for|(?:(?:that|which)\s+)?support(?:s|ing)?|to\s+support|with\s+support\s+for)"
 )
 AGENT_ACCESSORY = re.compile(
     rf"\b{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}"
@@ -228,12 +229,18 @@ AGENT_ACCESSORY = re.compile(
     rf"(?:\b{AGENT_ACCESSORY_PREFIX}|{AGENT_INDIRECT_ACTION})\s+"
     rf"{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*", re.I
 )
+# Limit "of" to groups and quantities so "run tests of agents" stays excluded.
+AGENT_GROUP = (
+    r"(?:(?:team|group|swarm|fleet|pool|network|cluster|ensemble|pair|set)s?"
+    r"|dozens|hundreds|thousands|millions)"
+)
 # Allow conjunctions before modifiers ("voice and vision") and paired
 # verbs ("build and deploy") without crossing "tools" or "for".
 # "Agentic" needs a framework noun, since it can also describe workflows.
 AGENT_ACTION = re.compile(
     rf"\b{AGENT_ACTION_VERB}\s+(?:{AGENT_CONJUNCTION})?"
     r"(?:(?:an?|the|your|multiple)\s+)?"
+    rf"(?:(?:{AGENT_MODIFIER}\s+){{0,2}}{AGENT_GROUP}\s+of\s+)?"
     rf"{AGENT_MODIFIER_TERM}{{0,4}}(?:{AGENT_FRAMEWORK}|agents?)\b", re.I
 )
 # Keep "a framework for multi-agent workflows" eligible while masking

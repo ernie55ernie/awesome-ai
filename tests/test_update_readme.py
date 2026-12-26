@@ -2089,6 +2089,11 @@ class DiscoveryTests(unittest.TestCase):
             ),
             (
                 "AI Agents & Frameworks",
+                "A plugin to support a coding agent",
+                "A plugin to support running a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "An extension supporting multi-agent systems",
                 "A multi-agent system supporting IDE extensions",
             ),
@@ -2317,6 +2322,17 @@ class DiscoveryTests(unittest.TestCase):
             ("AI Agents & Frameworks", "Build tools for agents", "Build voice and vision agents"),
             (
                 "AI Agents & Frameworks",
+                "Build tools for a team of AI agents",
+                "Build a team of AI agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Monitor a team of agents",
+                "Orchestrate a team of coding agents",
+            ),
+            ("AI Agents & Frameworks", "Run tests of AI agents", "Run hundreds of AI agents"),
+            (
+                "AI Agents & Frameworks",
                 "Build and deploy tools for agents",
                 "Build and deploy AI agents",
             ),
@@ -2365,6 +2381,21 @@ class DiscoveryTests(unittest.TestCase):
             ),
             ("AI Agents & Frameworks", "Coding agent tests", "A coding agent tests code"),
             ("AI Agents & Frameworks", "Coding agent benchmarks", "A coding agent benchmarks models"),
+            (
+                "AI Agents & Frameworks",
+                "A suite of coding agent benchmarks for Python",
+                "A coding agent benchmarks Python models",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Coding agent tests on Linux",
+                "A coding agent tests on-device models",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Coding agent benchmarks in Python",
+                "A coding agent benchmarks in-house applications",
+            ),
             ("AI Agents & Frameworks", "Coding agents test suite", "Coding agents test code"),
             ("AI Agents & Frameworks", "Coding agents benchmark", "Coding agents benchmark models"),
             (
