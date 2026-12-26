@@ -2069,6 +2069,21 @@ class DiscoveryTests(unittest.TestCase):
             ),
             (
                 "AI Agents & Frameworks",
+                "An IDE plugin that supports any coding agent",
+                "An IDE plugin that supports running a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An extension supporting multi-agent systems",
+                "A multi-agent system supporting IDE extensions",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An add-on with support for multi-agent systems",
+                "Build customer support agents",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "Design tools for your AI coding agent",
                 "AI coding agent for your terminal",
             ),
@@ -2191,6 +2206,16 @@ class DiscoveryTests(unittest.TestCase):
                 "AI Agents & Frameworks",
                 "Build dashboards and test coding agents",
                 "Build, run, and test coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build dashboards and test a coding agent",
+                "Build, deploy, and test a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build, test, and deploy coding agent plugins",
+                "Build, test, and deploy a coding agent",
             ),
             (
                 "AI Agents & Frameworks",
@@ -2495,6 +2520,9 @@ class DiscoveryTests(unittest.TestCase):
                 "Test a coding agent",
                 "Benchmark an agent framework",
                 "Evaluate an agent framework",
+                "Evaluation of an agent framework",
+                "Evaluations of multi-agent systems",
+                "Run automated tests of a coding agent",
             ):
                 with self.subTest(prefix=prefix, action=action):
                     description = prefix + action
@@ -2521,6 +2549,7 @@ class DiscoveryTests(unittest.TestCase):
             ("equips", "equipping"),
             ("monitors", "monitoring"),
             ("tracks", "tracking"),
+            ("supports", "supporting"),
         ]:
             for description in (
                 f"A plugin that {verb} your coding agent",

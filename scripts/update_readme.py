@@ -158,10 +158,15 @@ AGENT_TEST_VERB = r"(?:test|benchmark)(?:s|ing)?"
 AGENT_PROVISION_VERB = r"(?:includes?|provides?|offers?|features?|ships?)"
 AGENT_CONJUNCTION = r"(?:and|or|&)\s+"
 AGENT_LIST_SEPARATOR = rf"(?:\s*,\s*(?:{AGENT_CONJUNCTION})?|\s+{AGENT_CONJUNCTION})"
+# Only verbs can share the target in "build, deploy, and test agents".
+# A separate object in "build dashboards and test agents" ends the list.
+AGENT_SHARED_VERB = (
+    rf"(?:{AGENT_ACTION_VERB}|{AGENT_REFERENCE_VERB}|{AGENT_TEST_VERB}|deploy(?:s|ing)?)"
+)
 AGENT_COORDINATED_ACTION = re.compile(
     rf"\b(?P<action>{AGENT_ACTION_VERB})"
-    rf"(?:{AGENT_LIST_SEPARATOR}(?:{AGENT_REFERENCE_VERB}|{AGENT_TEST_VERB}))+"
-    # Keep the conjunction but drop the Oxford comma in "build, test, and deploy".
+    rf"(?:{AGENT_LIST_SEPARATOR}{AGENT_SHARED_VERB})+"
+    # Keep the conjunction but drop the Oxford comma before any remaining verb.
     rf"(?:\s*,\s*(?={AGENT_CONJUNCTION})|\s+)",
     re.I,
 )
@@ -184,7 +189,7 @@ AGENT_ACCESSORY_LABEL = (
 AGENT_COMPATIBILITY = (
     r"(?:for\s+use|compatible|integrat(?:es?|ed|ing|ions?)|work(?:s|ing)?)\s+with"
 )
-AGENT_EVALUATION_LABEL = rf"(?:{AGENT_TEST_VERB}|monitoring|tracking|evaluation)"
+AGENT_EVALUATION_LABEL = rf"(?:{AGENT_TEST_VERB}|monitoring|tracking|evaluations?)"
 AGENT_EVALUATION_TOOL = rf"{AGENT_EVALUATION_LABEL}[\s-]+(?:tools?|suites?|dashboards?|frameworks?)"
 # "Coding agent tests" can name a test suite, but in "a coding agent tests
 # code" the agent itself performs the action.
@@ -194,7 +199,7 @@ AGENT_EVALUATION_NOUN = (
 )
 AGENT_EVALUATION = (
     rf"(?:against|(?:{AGENT_EVALUATION_TOOL}|{AGENT_EVALUATION_LABEL})"
-    rf"\s+(?:for|on|from)|(?:for|to|that|which)\s+{AGENT_TEST_VERB})"
+    rf"\s+(?:for|on|from|of)|(?:for|to|that|which)\s+{AGENT_TEST_VERB})"
 )
 # After reducing "build and test", a remaining "and test" can start a
 # separate clause. Keep modifiers such as "test" in "build test agents".
@@ -203,12 +208,16 @@ AGENT_INDIRECT_ACTION = (
     rf"(?:{AGENT_TEST_CLAUSE}|\b(?:{AGENT_COMPATIBILITY}|{AGENT_EVALUATION}|{AGENT_REFERENCE_VERB}))"
     rf"(?:\s+{AGENT_ACTION_VERB})?"
 )
-# Mask "extension for a coding agent" but leave "extension for running a
-# coding agent" available for the action check, just like "tools for ...".
+# Match support from the accessory side only. An agent can itself support
+# plugins, and a plugin that supports running agents has an explicit action.
+AGENT_ACCESSORY_PREFIX = (
+    rf"{AGENT_ACCESSORY_NOUN}\s+"
+    r"(?:for|(?:(?:that|which)\s+)?support(?:s|ing)?|with\s+support\s+for)"
+)
 AGENT_ACCESSORY = re.compile(
     rf"\b{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}"
     rf"(?:tools?|{AGENT_ACCESSORY_NOUN}|{AGENT_EVALUATION_NOUN})\b|"
-    rf"(?:\b{AGENT_ACCESSORY_NOUN}\s+for|{AGENT_INDIRECT_ACTION})\s+"
+    rf"(?:\b{AGENT_ACCESSORY_PREFIX}|{AGENT_INDIRECT_ACTION})\s+"
     rf"{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*", re.I
 )
 # Allow conjunctions before modifiers ("voice and vision") and paired
