@@ -1528,6 +1528,32 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertNotIn(name.casefold(), readme)
                 self.assertEqual(self.get.call_count, 3)
 
+    def test_cache_requires_a_canonical_name_but_allows_aliases(self):
+        target = repository("new/project")
+        cache = {"old/project": target}
+        for i, name in enumerate((None, 42, "", "no-owner", "owner/repo/path", "owner/..")):
+            cache[f"bad/repo-{i}"] = target | {"full_name": name}
+        self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+        self.assertEqual(update_readme.load_local_data(), {"old/project": target})
+
+    def test_failed_seed_lookup_ignores_unnamed_cached_redirect_target(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\n", encoding="utf-8"
+        )
+        redirects = {"old/repo": "new/project"}
+        self.redirects_path.write_text(json.dumps(redirects), encoding="utf-8")
+        self.data_path.write_text(
+            json.dumps({"new/project": {"visibility": "public", "private": False}}),
+            encoding="utf-8",
+        )
+        self.get.side_effect = [
+            github_response(404, {}), search_response(), search_response()
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+        self.assertEqual(json.loads(self.data_path.read_bytes()), {})
+        self.assertEqual(update_readme.load_seed_redirects(), redirects)
+
     def test_failed_categorized_lookup_keeps_cached_redirect_until_success(self):
         self.seed_sources_path.write_text("https://github.com/old/repo\n", encoding="utf-8")
         self.curated_path.write_text(json.dumps({
@@ -2043,6 +2069,26 @@ class DiscoveryTests(unittest.TestCase):
             ),
             (
                 "AI Agents & Frameworks",
+                "Skills that give your coding agent new capabilities",
+                "Your coding agent for the terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A skill that gives an AI coding agent new capabilities",
+                "A coding agent that gives users new capabilities",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Skills giving your coding agent new capabilities",
+                "Skills giving your coding agent new capabilities. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Agent skills that give your coding-agent new capabilities",
+                "A coding-agent with skills that give it new capabilities",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "An IDE for teams using a coding agent",
                 "An IDE for teams that includes a coding agent",
             ),
@@ -2149,6 +2195,26 @@ class DiscoveryTests(unittest.TestCase):
                 "AI Agents & Frameworks",
                 "Extensions for a coding agent framework",
                 "A framework for running a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin for a coding-agent framework",
+                "A coding-agent for your terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for coding-agent frameworks",
+                "Coding-agents that run in your terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build coding-agent plugins",
+                "Build coding-agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An extension for an agent-framework",
+                "An agent-framework for coordinating autonomous-agents",
             ),
             (
                 "AI Agents & Frameworks",

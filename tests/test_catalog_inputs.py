@@ -59,7 +59,12 @@ class CatalogInputTests(unittest.TestCase):
         cached = update_readme.load_local_data()
         for name, record in stored.items():
             with self.subTest(name=name):
-                self.assertTrue(update_readme.REPO_NAME.fullmatch(name))
+                self.assertTrue(update_readme.is_valid_repo_name(name))
+                self.assertIsInstance(record, dict)
+                self.assertTrue(
+                    update_readme.is_valid_repo_name(record.get("full_name")),
+                    "Missing or invalid canonical repository name",
+                )
                 self.assertTrue(name in cached and record == cached[name])
 
     def test_weekly_history(self):

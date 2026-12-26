@@ -139,6 +139,12 @@ REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 # such as "user-defined" and "end-user" intact.
 HTTP_USER_AGENT = re.compile(r"(?<!-)\b(?:http-)?user(?:-|\s+)agents?\b", re.I)
 AGENT_FRAMEWORK_NOUN = r"(?:framework|harness|orchestrator|runtime|sdk|toolkit)"
+# Normalize agent compounds for both the accessory and capability checks.
+# Leave unrelated hyphens in modifiers such as "on-device" intact.
+AGENT_COMPOUND = re.compile(
+    r"\b(?:autonomous-|ai-|coding-|multi-)*agent(?:ic)?s?"
+    rf"(?:-(?:{AGENT_FRAMEWORK_NOUN}s?|orchestration))?\b", re.I
+)
 AGENT_ACCESSORY_NOUN = r"(?:extensions?|plug[- ]?ins?|skills?|add[- ]?ons?)"
 # Require a relative clause for past tense so "a customized coding agent"
 # still describes the agent itself.
@@ -217,17 +223,20 @@ AGENT_INDIRECT_ACTION = (
     rf"(?:\s+(?:{AGENT_MODIFIER}\s+){{1,3}}of)?"
     rf"(?:\s+{AGENT_ACTION_VERB})?"
 )
-# Match support from the accessory side only. An agent can itself support
-# plugins, and a plugin that supports running agents has an explicit action.
+# Match the whole phrase "agent skills that give your coding agent context"
+# before the shorter "agent skills" can leave the second agent unmasked.
+AGENT_ACCESSORY_OWNER = (
+    rf"{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}"
+)
 AGENT_ACCESSORY_PREFIX = (
-    rf"{AGENT_ACCESSORY_NOUN}\s+"
-    r"(?:for|(?:(?:that|which)\s+)?support(?:s|ing)?|to\s+support|with\s+support\s+for)"
+    rf"(?:{AGENT_ACCESSORY_OWNER})?{AGENT_ACCESSORY_NOUN}\s+"
+    r"(?:for|(?:(?:that|which)\s+)?(?:support(?:s|ing)?|giv(?:es?|ing))"
+    r"|to\s+(?:support|give)|with\s+support\s+for)"
 )
 AGENT_ACCESSORY = re.compile(
-    rf"\b{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}"
-    rf"(?:tools?|{AGENT_ACCESSORY_NOUN}|{AGENT_EVALUATION_NOUN})\b|"
     rf"(?:\b{AGENT_ACCESSORY_PREFIX}|{AGENT_INDIRECT_ACTION})\s+"
-    rf"{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*", re.I
+    rf"{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*|"
+    rf"\b{AGENT_ACCESSORY_OWNER}(?:tools?|{AGENT_ACCESSORY_NOUN}|{AGENT_EVALUATION_NOUN})\b", re.I
 )
 # Limit "of" to groups and quantities so "run tests of agents" stays excluded.
 AGENT_GROUP = (
@@ -536,6 +545,14 @@ def search_github(query: str, limit: int = QUERY_RESULT_LIMIT) -> list[dict[str,
     return [catalog_record(repo) for repo in results if is_public_repo(repo)]
 
 
+def is_valid_repo_name(name: object) -> bool:
+    return (
+        isinstance(name, str)
+        and REPO_NAME.fullmatch(name) is not None
+        and all(part not in {".", ".."} for part in name.split("/"))
+    )
+
+
 def load_local_data() -> dict[str, Any]:
     if DATA_PATH.exists():
         with open(DATA_PATH, "r", encoding="utf-8") as f:
@@ -544,8 +561,12 @@ def load_local_data() -> dict[str, Any]:
             except Exception:
                 return {}
         if isinstance(data, dict):
+            # Redirects can reuse a cached record after a failed seed lookup.
+            # Its key may be an alias, so it cannot supply a missing full_name.
             return {
-                name: catalog_record(repo) for name, repo in data.items() if is_public_repo(repo)
+                name: catalog_record(repo)
+                for name, repo in data.items()
+                if is_public_repo(repo) and is_valid_repo_name(repo.get("full_name"))
             }
     return {}
 
@@ -695,6 +716,7 @@ def matches_category(category: str, description: str) -> bool:
     signal = CATEGORY_SIGNALS.get(category)
     if category == "AI Agents & Frameworks":
         description = HTTP_USER_AGENT.sub(".", description)
+        description = AGENT_COMPOUND.sub(lambda match: match[0].replace("-", " "), description)
         # Reduce "build and customize" to "build" before masking accessories.
         # This keeps the shared object available for the plugin check.
         description = AGENT_COORDINATED_ACTION.sub(r"\g<action> ", description)
