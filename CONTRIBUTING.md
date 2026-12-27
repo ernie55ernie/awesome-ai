@@ -12,7 +12,7 @@ Skip basic tutorials, toy projects and thin API wrappers. Suggest a fork only if
 
 ## Nominate a project for automatic ranking
 
-Add one line to [data/seed_sources.txt](data/seed_sources.txt). Copy the category name exactly, as in this existing entry.
+Add one line to [data/seed_sources.txt](data/seed_sources.txt). Use the public repository URL without a `.git` suffix. Copy the category name exactly, as in this existing entry.
 
 ```text
 https://github.com/open-mmlab/mmdetection | Computer Vision
@@ -49,4 +49,6 @@ python -m unittest discover -s tests -b
 
 Explain your change in the pull request and link to supporting documentation. Leave `README.md`, `data/github_repos.json`, `data/seed_redirects.json`, and `data/weekly_history.json` to the daily updater. For layout changes, edit [the README generator](scripts/update_readme.py).
 
-CI flags edits to the generated README without a matching source change. It also checks the README structure, local Markdown links and headings, and newly submitted repository and license links.
+CI flags edits to the generated README without a source change. It checks the published README and a temporary preview of every reviewed entry, including those outside the top ten. Relative links in descriptions must resolve from the root of this repository.
+
+CI verifies new repositories through the GitHub API. Seeds can follow a rename. Reviewed entries need the current name. For a custom license, link directly to the file in the reviewed repository. Directory links and redirects fail validation.

@@ -3,7 +3,15 @@
 import argparse
 import json
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
+
+import requests
+
+if __package__:
+    from . import update_readme
+else:
+    import update_readme
 
 SEEDS = "data/seed_sources.txt"
 CURATION = "data/curated.json"
@@ -19,61 +27,113 @@ def check_readme_source(changed: set[str]) -> None:
         )
 
 
-def catalog_links(seeds: str, curation: str) -> tuple[set[str], set[str]]:
-    """Separate reviewed projects, whose names must be current, from other links."""
-    reviewed = set()
-    other = {
-        line.partition("|")[0].strip().removesuffix("/")
-        for line in seeds.splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    }
-    for name, rule in json.loads(curation).items():
-        if "category" in rule:
-            reviewed.add(f"https://github.com/{name}")
-            if "license_url" in rule:
-                other.add(rule["license_url"])
-    return reviewed, other
+@dataclass
+class Submissions:
+    seeds: set[str]
+    reviewed: dict[str, dict[str, str]]
+
+    @classmethod
+    def parse(cls, seeds: str, curation: str) -> "Submissions":
+        names = set()
+        for line in seeds.splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            url = line.partition("|")[0].strip().removesuffix("/")
+            match = update_readme.GITHUB_REPO_RE.fullmatch(url)
+            if not match:
+                raise SystemExit(f"Expected a GitHub repository URL in {SEEDS}.")
+            names.add("/".join(match.groups()).casefold())
+
+        reviewed = {
+            name.casefold(): rule
+            for name, rule in json.loads(curation).items()
+            if "category" in rule
+        }
+        return cls(names, reviewed)
 
 
-def check_links(links: set[str], *, reviewed: bool = False) -> None:
-    if not links:
-        return
-    command = [
-        "lychee", "--no-progress", "--exclude-all-private",
-        "--max-retries", "2", "--timeout", "15",
-    ]
-    if reviewed:
-        # The updater follows seed redirects but stops on a renamed reviewed project.
-        command.extend(["--max-redirects", "0"])
-    result = subprocess.run([*command, "-"], input="\n".join(sorted(links)), text=True)
-    if result.returncode:
-        if reviewed:
-            raise SystemExit(f"Use the current public repository name in {CURATION}.")
-        raise SystemExit("Check the new seed or license links reported above.")
+def check_repository(name: str, *, reviewed: bool) -> None:
+    if not update_readme.is_valid_repo_name(name):
+        raise SystemExit(f"Invalid GitHub repository name {name!r}.")
+    if name.casefold().endswith(".git"):
+        raise SystemExit(f"Use the GitHub owner/repository name without a .git suffix for {name}.")
+    try:
+        repo = update_readme.github_get(f"/repos/{name}")
+    except update_readme.GitHubRequestError as exc:
+        raise SystemExit(f"Could not verify repository {name} ({exc}).") from exc
+    if not update_readme.is_public_repo(repo):
+        raise SystemExit(f"Expected a public GitHub repository for {name}.")
+
+    # The updater follows seed redirects but stops on a renamed reviewed project.
+    if reviewed and repo["full_name"].casefold() != name.casefold():
+        raise SystemExit(f"Update {name} in {CURATION} to its current name, {repo['full_name']}.")
+
+
+def check_license(name: str, url: str) -> None:
+    if not update_readme.is_license_url(name, url):
+        raise SystemExit(f"Expected a link to a license file in {name}.")
+    # Check the literal blob URL. GitHub redirects directories to /tree/ and
+    # refs may themselves contain slashes, so don't guess where the ref ends.
+    try:
+        response = requests.head(
+            url, allow_redirects=False, timeout=update_readme.GITHUB_REQUEST_TIMEOUT
+        )
+    except requests.RequestException as exc:
+        raise SystemExit(f"Could not check license URL {url} ({exc}).") from exc
+    if response.status_code != 200:
+        raise SystemExit(
+            f"Expected a direct license file link for {name}. "
+            f"GitHub returned HTTP {response.status_code} for {url!r}."
+        )
+
+
+def check_additions(before: Submissions, after: Submissions) -> None:
+    # A broken link in an unrelated listing shouldn't block a new submission.
+    new_seeds = after.seeds - before.seeds
+    new_reviews = after.reviewed.keys() - before.reviewed.keys()
+    for name in sorted(new_seeds | new_reviews):
+        check_repository(name, reviewed=name in after.reviewed)
+    for name, rule in after.reviewed.items():
+        url = rule.get("license_url")
+        if url and url != before.reviewed.get(name, {}).get("license_url"):
+            check_license(name, url)
+
+
+def render_preview(submissions: Submissions) -> str:
+    """Exercise all proposed descriptions, even when outside the current top ten."""
+    categories = {category: [] for category in update_readme.CATEGORIES}
+    for name, rule in submissions.reviewed.items():
+        categories[rule["category"]].append({
+            **rule,
+            "full_name": name,
+            "html_url": f"https://github.com/{name}",
+        })
+    return update_readme.generate_markdown(categories)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", help="Base commit of the pull request")
-    base = parser.parse_args().base
+    parser.add_argument("--preview", type=Path, help="Write a temporary catalog for Markdown checks")
+    args = parser.parse_args()
     changes = subprocess.check_output(
-        ["git", "diff", "--no-renames", "--name-only", "-z", base, "--"], text=True
+        ["git", "diff", "--no-renames", "--name-only", "-z", args.base, "--"], text=True
     )
     changed = set(changes.split("\0"))
     check_readme_source(changed)
-    if not changed.intersection({SEEDS, CURATION}):
-        return
 
-    def previous(path: str) -> str:
-        return subprocess.check_output(["git", "show", f"{base}:{path}"], text=True)
-
-    # A broken link in an unrelated listing shouldn't block a new submission.
-    old_reviewed, old_other = catalog_links(previous(SEEDS), previous(CURATION))
-    reviewed, other = catalog_links(
+    current = Submissions.parse(
         Path(SEEDS).read_text(encoding="utf-8"), Path(CURATION).read_text(encoding="utf-8")
     )
-    check_links(reviewed - old_reviewed, reviewed=True)
-    check_links(other - old_other)
+    if changed.intersection({SEEDS, CURATION}):
+        def previous(path: str) -> str:
+            return subprocess.check_output(["git", "show", f"{args.base}:{path}"], text=True)
+
+        check_additions(Submissions.parse(previous(SEEDS), previous(CURATION)), current)
+
+    if args.preview:
+        with args.preview.open("x", encoding="utf-8") as preview:
+            preview.write(render_preview(current))
 
 
 if __name__ == "__main__":
