@@ -192,6 +192,13 @@ AGENT_MODIFIER = (
 AGENT_MODIFIER_TERM = rf"(?:{AGENT_MODIFIER}(?:{AGENT_LIST_SEPARATOR}|\s+))"
 AGENT_REFERENCED_TARGET = rf"{AGENT_MODIFIER_TERM}{{0,5}}?{AGENT_TARGET}\b"
 AGENT_NEXT_TARGET = rf"(?:{AGENT_LIST_SEPARATOR}{AGENT_REFERENCED_TARGET})"
+# In "give teams using an agent framework feedback", the teams already use
+# the framework. Stop at a new article, as in "give teams using VS Code a coding agent".
+AGENT_RECIPIENT_CONTEXT = re.compile(
+    rf"\b(?P<recipient>giv(?:es?|ing)(?:\s+{AGENT_MODIFIER}){{1,4}}?)\s+using\s+"
+    rf"(?:an?\s+)?(?:(?!an?\s){AGENT_MODIFIER}\s+){{0,5}}?{AGENT_TARGET}\b"
+    rf"{AGENT_NEXT_TARGET}*", re.I
+)
 # The article in "give your team a coding agent" starts the item provided.
 # Without an article, require a clear recipient to distinguish "give developers
 # coding agents" from "give your coding agents context".
@@ -742,7 +749,8 @@ def matches_category(category: str, description: str) -> bool:
     if category == "AI Agents & Frameworks":
         description = HTTP_USER_AGENT.sub(".", description)
         description = AGENT_COMPOUND.sub(lambda match: match[0].replace("-", " "), description)
-        # Keep the object for the usual plugin, benchmark and capability checks.
+        # Remove agents already in use before identifying the object being given.
+        description = AGENT_RECIPIENT_CONTEXT.sub(r"\g<recipient>", description)
         description = AGENT_GIVEN_TO_USER.sub("provide ", description)
         # Reduce "build and customize" to "build" before masking accessories.
         # This keeps the shared object available for the plugin check.
