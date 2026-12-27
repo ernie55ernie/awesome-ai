@@ -198,7 +198,9 @@ AGENT_COMPATIBILITY = (
     r"(?:for\s+use|compatible|integrat(?:es?|ed|ing|ions?)|work(?:s|ing)?)\s+with"
 )
 AGENT_EVALUATION_LABEL = rf"(?:{AGENT_TEST_VERB}|monitoring|tracking|evaluations?)"
-AGENT_EVALUATION_TOOL = rf"{AGENT_EVALUATION_LABEL}[\s-]+(?:tools?|suites?|dashboards?|frameworks?)"
+AGENT_EVALUATION_TOOL = (
+    rf"{AGENT_EVALUATION_LABEL}[\s-]+(?:tools?|suites?|dashboards?|frameworks?|harness(?:es)?)"
+)
 # A preposition in "coding agent benchmarks for Python" introduces a qualifier.
 # A direct object in "a coding agent benchmarks models" makes it a verb.
 AGENT_EVALUATION_QUALIFIER = rf"(?:{AGENT_REFERENCE_PREPOSITION}|of|with|by)"
@@ -236,8 +238,8 @@ AGENT_ACCESSORY_OWNER = (
 )
 AGENT_ACCESSORY_PREFIX = (
     rf"(?:{AGENT_ACCESSORY_OWNER})?{AGENT_ACCESSORY_NOUN}\s+"
-    r"(?:for|(?:(?:that|which)\s+)?(?:support(?:s|ing)?|giv(?:es?|ing))"
-    r"|to\s+(?:support|give)|with\s+support\s+for)"
+    r"(?:for|with\s+support\s+for|(?:(?:that|which|to)\s+)?"
+    r"(?:support(?:s|ing)?|giv(?:es?|ing)|stop(?:s|ping)?|prevent(?:s|ing)?|keep(?:s|ing)?))"
 )
 AGENT_ACCESSORY = re.compile(
     rf"(?:\b{AGENT_ACCESSORY_PREFIX}|{AGENT_INDIRECT_ACTION})\s+"
@@ -287,7 +289,7 @@ CATEGORY_SIGNALS = {
     "RAG & Vector Systems": re.compile(
         r"\b(?:retrieval[- ]augmented generation|retriev(?:es?|ing) context for generation|"
         r"(?:stor(?:es?|ing)|search(?:es|ing)?) (?:vector )?embeddings?|"
-        r"(?:agentic|vectorless|(?:reasoning|graph)[- ]based) rag|"
+        r"(?:agentic|knowledge|vectorless|(?:reasoning|graph)[- ]based) rag|"
         r"(?:graph[- ]?)?rag (?:engine|framework|pipeline|server|system)s?|"
         r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
     ),

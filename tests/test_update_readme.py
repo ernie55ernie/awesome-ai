@@ -2071,6 +2071,11 @@ class DiscoveryTests(unittest.TestCase):
             ("AI Agents & Frameworks", "Skills for coding agents", "Coding agent for your terminal"),
             (
                 "AI Agents & Frameworks",
+                "A skill to stop your coding agent from burying the answer. ADHD-friendly output.",
+                "A skill to stop your coding agent from burying the answer. Also runs a coding agent.",
+            ),
+            (
+                "AI Agents & Frameworks",
                 "Tools for a coding agent that runs in your terminal",
                 "Coding agent that runs in your terminal",
             ),
@@ -2673,6 +2678,11 @@ class DiscoveryTests(unittest.TestCase):
             ("RAG & Vector Systems", "Vectorless graphics", "Vectorless RAG"),
             (
                 "RAG & Vector Systems",
+                "A knowledge base for AI agents",
+                "Self-evolving Context Database for AI Agents. Unify Agent Memory, Knowledge RAG and Skills.",
+            ),
+            (
+                "RAG & Vector Systems",
                 "Simulate a cleaning rag",
                 "📑 PageIndex: Document Index for Vectorless, Reasoning-based RAG",
             ),
@@ -2688,6 +2698,21 @@ class DiscoveryTests(unittest.TestCase):
                     category, candidates, {}, datetime.now(timezone.utc) - timedelta(days=365)
                 )
                 self.assertEqual(selected, [candidates[1]])
+
+    def test_evaluation_harnesses_are_not_agent_harnesses(self):
+        category = "AI Agents & Frameworks"
+        for description in (
+            "A test harness for multi-agent systems",
+            "An evaluation harness for multi-agent workflows",
+            "Evaluation harnesses for multi-agent systems",
+            "A coding agent benchmarking harness",
+            "Coding agent benchmarking harnesses",
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(update_readme.matches_category(category, description))
+                combined = description + ". Also includes a coding agent."
+                self.assertTrue(update_readme.matches_category(category, combined))
+        self.assertTrue(update_readme.matches_category(category, "A harness for multi-agent systems"))
 
     def test_agent_evaluations_after_introductory_text(self):
         category = "AI Agents & Frameworks"
@@ -2732,6 +2757,9 @@ class DiscoveryTests(unittest.TestCase):
             ("monitors", "monitoring"),
             ("tracks", "tracking"),
             ("supports", "supporting"),
+            ("stops", "stopping"),
+            ("prevents", "preventing"),
+            ("keeps", "keeping"),
         ]:
             for description in (
                 f"A plugin that {verb} your coding agent",
