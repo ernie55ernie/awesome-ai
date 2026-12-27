@@ -26,6 +26,7 @@ import sys
 import tempfile
 import textwrap
 import time
+from collections import Counter
 from contextlib import ExitStack
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
@@ -84,12 +85,17 @@ CATEGORIES: dict[str, list[str]] = {
         'generative video stars:>500 fork:false archived:false',
     ],
     "AI Agents & Frameworks": [
-        'autonomous agents stars:>500 fork:false archived:false',
-        'ai agent framework stars:>500 fork:false archived:false',
+        '"agent framework" in:description stars:>500 fork:false archived:false',
+        '"coding agent" in:description stars:>500 fork:false archived:false',
+    ],
+    "RAG & Vector Systems": [
+        '"retrieval-augmented generation" in:description stars:>500 fork:false archived:false',
+        'topic:vector-database stars:>500 fork:false archived:false',
     ],
     "MLOps & Data Engineering": [
-        'mlops stars:>500 fork:false archived:false',
-        'model deployment stars:>500 fork:false archived:false',
+        '"mlops" in:description stars:>500 fork:false archived:false',
+        '"model serving" in:description stars:>500 fork:false archived:false',
+        '"data pipelines" in:description stars:>500 fork:false archived:false',
     ],
     "Datasets & Training Data": [
         'topic:dataset topic:large-language-models stars:>100 fork:false archived:false',
@@ -106,8 +112,8 @@ CATEGORIES: dict[str, list[str]] = {
         'topic:ai-safety stars:>100 fork:false archived:false',
     ],
     "Edge AI & Quantization": [
-        'model quantization stars:>100 fork:false archived:false',
-        'edge ai stars:>100 fork:false archived:false',
+        '"quantization" in:description stars:>100 fork:false archived:false',
+        'topic:edge-ai stars:>100 fork:false archived:false',
     ]
 }
 
@@ -121,6 +127,7 @@ NEGATIVE_KEYWORDS = {
 CATEGORY_LIMIT = 10
 QUERY_RESULT_LIMIT = 10
 WEEKLY_LIMIT = 5
+WEEKLY_CATEGORY_LIMIT = 2
 WEEKLY_DAYS = 7
 MAX_BASELINE_AGE = 9
 MIN_STARS = 100
@@ -128,10 +135,197 @@ ACTIVITY_WINDOW_DAYS = 365
 UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
-# Topic matches alone can refer to unrelated uses of "alignment" or "data".
+# Mask the HTTP term before both action and framework checks. Keep modifiers
+# such as "user-defined" and "end-user" intact.
+HTTP_USER_AGENT = re.compile(r"(?<!-)\b(?:http-)?user(?:-|\s+)agents?\b", re.I)
+AGENT_FRAMEWORK_NOUN = r"(?:framework|harness|orchestrator|runtime|sdk|toolkit)"
+# Normalize agent compounds for both the accessory and capability checks.
+# Leave unrelated hyphens in modifiers such as "on-device" intact.
+AGENT_COMPOUND = re.compile(
+    r"\b(?:autonomous-|ai-|coding-|multi-)*agent(?:ic)?s?"
+    rf"(?:-(?:{AGENT_FRAMEWORK_NOUN}s?|orchestration))?\b", re.I
+)
+AGENT_ACCESSORY_NOUN = r"(?:extensions?|plug[- ]?ins?|skills?|add[- ]?ons?)"
+# Require a relative clause for past tense so "a customized coding agent"
+# still describes the agent itself.
+AGENT_REFERENCE_VERB = (
+    r"(?:(?:extend|monitor|track)(?:s|ing)?|(?:enhanc|customi[sz]|configur|evaluat)(?:es?|ing)"
+    r"|equip(?:s|ping)?|(?:that|which)\s+"
+    r"(?:extended|monitored|tracked|enhanced|customi[sz]ed|configured|equipped|evaluated))"
+)
+# A standalone "keep your coding agent up to date" describes the recipient.
+# Unlike "benchmark running an agent", "keep running an agent" is a capability.
+AGENT_RECIPIENT_VERB = r"(?:giv(?:es?|ing)|stop(?:s|ping)?|prevent(?:s|ing)?|keep(?:s|ing)?)"
+AGENT_CONTEXT_PREPOSITION = r"(?:from|on|in|inside|within|against)"
+AGENT_REFERENCE_PREPOSITION = rf"(?:for|{AGENT_CONTEXT_PREPOSITION})"
+AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
+AGENT_FRAMEWORK = rf"{AGENT_NOUN}[\s-]+{AGENT_FRAMEWORK_NOUN}s?"
+# Keep both targets together in "multi-agent systems and agent frameworks".
+AGENT_TARGET = rf"(?:{AGENT_FRAMEWORK}|{AGENT_NOUN}(?:\s+(?:systems?|workflows?))?)"
+AUTONOMOUS_AGENT = r"autonomous (?:ai )?agents?"
+AGENT_ACTION_VERB = r"(?:build(?:s|ing)?|run(?:s|ning)?|orchestrat(?:es?|ing))"
+AGENT_TEST_ROOT = r"(?:test|benchmark)"
+AGENT_TEST_VERB = rf"{AGENT_TEST_ROOT}(?:s|ing)?"
+AGENT_PROVISION_VERB = r"(?:includes?|provides?|offers?|features?|ships?)"
+AGENT_CONJUNCTION = r"(?:and|or|&)\s+"
+AGENT_LIST_SEPARATOR = rf"(?:\s*,\s*(?:{AGENT_CONJUNCTION})?|\s+{AGENT_CONJUNCTION})"
+# Only verbs can share the target in "build, deploy, and test agents".
+# A separate object in "build dashboards and test agents" ends the list.
+AGENT_SHARED_VERB = (
+    rf"(?:{AGENT_ACTION_VERB}|{AGENT_REFERENCE_VERB}|{AGENT_RECIPIENT_VERB}|"
+    rf"{AGENT_TEST_VERB}|deploy(?:s|ing)?)"
+)
+AGENT_COORDINATED_ACTION = re.compile(
+    rf"\b(?P<action>{AGENT_ACTION_VERB})"
+    rf"(?:{AGENT_LIST_SEPARATOR}{AGENT_SHARED_VERB})+"
+    # Keep the conjunction but drop the Oxford comma before any remaining verb.
+    rf"(?:\s*,\s*(?={AGENT_CONJUNCTION})|\s+)",
+    re.I,
+)
+# Actions and references both stop at a new predicate or preposition.
+# Only block whole words so "on-device" remains a valid modifier.
+AGENT_PREDICATE = rf"(?:{AGENT_ACTION_VERB}|{AGENT_REFERENCE_VERB}|{AGENT_PROVISION_VERB})"
+AGENT_MODIFIER = (
+    rf"(?!(?:{AGENT_PREDICATE}|{AGENT_REFERENCE_PREPOSITION}|by|to|of|with|and|or|"
+    rf"tools?|{AGENT_ACCESSORY_NOUN})[\s,])\w[\w-]*"
+)
+AGENT_MODIFIER_TERM = rf"(?:{AGENT_MODIFIER}(?:{AGENT_LIST_SEPARATOR}|\s+))"
+AGENT_REFERENCED_TARGET = rf"{AGENT_MODIFIER_TERM}{{0,5}}?{AGENT_TARGET}\b"
+AGENT_NEXT_TARGET = rf"(?:{AGENT_LIST_SEPARATOR}{AGENT_REFERENCED_TARGET})"
+# In "give teams using an agent framework feedback", the teams already use
+# the framework. Stop at a new article, as in "give teams using VS Code a coding agent".
+AGENT_RECIPIENT_CONTEXT = re.compile(
+    rf"\b(?P<recipient>giv(?:es?|ing)(?:\s+{AGENT_MODIFIER}){{1,4}}?)\s+using\s+"
+    rf"(?:an?\s+)?(?:(?!an?\s){AGENT_MODIFIER}\s+){{0,5}}?{AGENT_TARGET}\b"
+    rf"{AGENT_NEXT_TARGET}*", re.I
+)
+# The article in "give your team a coding agent" starts the item provided.
+# Without an article, require a clear recipient to distinguish "give developers
+# coding agents" from "give your coding agents context".
+AGENT_GIVEN_TO_USER = re.compile(
+    rf"\bgiv(?:es?|ing)\s+(?:(?!{AGENT_NOUN}\b){AGENT_MODIFIER}\s+){{0,3}}?"
+    rf"(?!{AGENT_NOUN}\b)(?:{AGENT_MODIFIER}\s+an?|you|us|them|everyone|"
+    rf"teams?|developers?|engineers?|users?)\s+(?={AGENT_REFERENCED_TARGET})", re.I
+)
+# Only skip accessory labels. Arbitrary words here would also mask actual
+# capabilities such as "a coding agent calls tools" or "supports IDE plugins".
+AGENT_ACCESSORY_LABEL = (
+    r"(?:ide|editor|browser|terminal|cli|desktop|web|vs[- ]?code|jetbrains|"
+    r"vim|neovim|custom|integration|debugging|security)"
+)
+AGENT_COMPATIBILITY = (
+    r"(?:for\s+use|compatible|integrat(?:es?|ed|ing|ions?)|work(?:s|ing)?)\s+with"
+)
+AGENT_EVALUATION_LABEL = rf"(?:{AGENT_TEST_VERB}|monitoring|tracking|evaluations?)"
+AGENT_EVALUATION_TOOL = (
+    rf"{AGENT_EVALUATION_LABEL}[\s-]+(?:tools?|suites?|dashboards?|frameworks?|harness(?:es)?)"
+)
+# A preposition in "coding agent benchmarks for Python" introduces a qualifier.
+# A direct object in "a coding agent benchmarks models" makes it a verb.
+AGENT_EVALUATION_QUALIFIER = rf"(?:{AGENT_REFERENCE_PREPOSITION}|of|with|by)"
+AGENT_EVALUATION_ITEM = rf"(?:{AGENT_EVALUATION_LABEL}|monitors)"
+AGENT_NEXT_EVALUATION = rf"(?:{AGENT_LIST_SEPARATOR}{AGENT_EVALUATION_ITEM}\b)"
+AGENT_EVALUATION_NOUN = (
+    rf"(?:{AGENT_EVALUATION_TOOL}|(?<!agents\s){AGENT_TEST_ROOT}"
+    rf"|monitor|trackers?|evaluations?|dashboards?"
+    # Check the whole list because "tests and benchmarks" can still take a
+    # direct object, including when the separator is a comma or "&".
+    rf"|{AGENT_EVALUATION_ITEM}{AGENT_NEXT_EVALUATION}*(?!{AGENT_NEXT_EVALUATION})"
+    rf"(?=\s*(?:$|[^\w\s]|{AGENT_EVALUATION_QUALIFIER}\s)))"
+)
+AGENT_EVALUATION = (
+    rf"(?:against|(?:{AGENT_EVALUATION_TOOL}|{AGENT_EVALUATION_LABEL})"
+    rf"\s+(?:for|on|from|of)|(?:for|to|that|which)\s+{AGENT_TEST_VERB})"
+)
+AGENT_CLAUSE_START = r"(?:^|[^\w\s])\s*"
+# A verb ending in "s" or followed by a determiner can follow a subject.
+# Keep "test" as a modifier in "build test agents".
+AGENT_TEST_CLAUSE = (
+    rf"(?:(?:{AGENT_CLAUSE_START}|\b{AGENT_CONJUNCTION}){AGENT_TEST_VERB}"
+    rf"|\b{AGENT_TEST_ROOT}(?:s|(?=\s+(?:an?|the|your|our|any)\s)))"
+)
+AGENT_INDIRECT_ACTION = (
+    rf"(?:{AGENT_TEST_CLAUSE}|\b(?:{AGENT_COMPATIBILITY}|{AGENT_EVALUATION}|{AGENT_REFERENCE_VERB}))"
+    # An evaluation may target a property, as in "benchmark the performance of".
+    rf"(?:\s+(?:{AGENT_MODIFIER}\s+){{1,3}}of)?"
+    rf"(?:\s+{AGENT_ACTION_VERB})?"
+)
+# Match the whole phrase "agent skills that give your coding agent context"
+# before the shorter "agent skills" can leave the second agent unmasked.
+AGENT_ACCESSORY_OWNER = (
+    rf"{AGENT_TARGET}(?:['’]s?)?[\s-]+(?:{AGENT_ACCESSORY_LABEL}[\s-]+){{0,2}}"
+)
+AGENT_ACCESSORY_PREFIX = (
+    rf"(?:{AGENT_ACCESSORY_OWNER})?{AGENT_ACCESSORY_NOUN}\s+"
+    r"(?:for|with\s+support\s+for|(?:(?:that|which|to)\s+)?"
+    rf"(?:support(?:s|ing)?|{AGENT_RECIPIENT_VERB}))"
+)
+AGENT_ACCESSORY = re.compile(
+    rf"(?:\b{AGENT_ACCESSORY_PREFIX}|\b{AGENT_RECIPIENT_VERB}|{AGENT_INDIRECT_ACTION})\s+"
+    rf"{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*|"
+    rf"\b{AGENT_ACCESSORY_OWNER}(?:tools?|{AGENT_ACCESSORY_NOUN}|{AGENT_EVALUATION_NOUN})\b", re.I
+)
+# Limit "of" to groups and quantities so "run tests of agents" stays excluded.
+AGENT_GROUP = (
+    r"(?:(?:team|group|swarm|fleet|pool|network|cluster|ensemble|pair|set)s?"
+    r"|dozens|hundreds|thousands|millions)"
+)
+# Allow conjunctions before modifiers ("voice and vision") and paired
+# verbs ("build and deploy") without crossing "tools" or "for".
+# "Agentic" needs a framework noun, since it can also describe workflows.
+AGENT_ACTION = re.compile(
+    rf"\b{AGENT_ACTION_VERB}\s+(?:{AGENT_CONJUNCTION})?"
+    r"(?:(?:an?|the|your|multiple)\s+)?"
+    rf"(?:(?:{AGENT_MODIFIER}\s+){{0,2}}{AGENT_GROUP}\s+of\s+)?"
+    rf"{AGENT_MODIFIER_TERM}{{0,4}}(?:{AGENT_FRAMEWORK}|agents?)\b", re.I
+)
+# A framework for multi-agent workflows still qualifies when it lists
+# additional targets. Check this before removing references introduced by "for".
+AGENT_WORKFLOW_FRAMEWORK = re.compile(
+    rf"\b{AGENT_FRAMEWORK_NOUN}s?\s+for\s+{AGENT_MODIFIER_TERM}{{0,5}}?"
+    r"multi[- ]agents?\s+(?:workflows?|systems?)\b", re.I
+)
+AGENT_REFERENCE = re.compile(
+    # Start at "tools" so the single-target branch cannot consume only the
+    # first item of "tools for multi-agent workflows and an agent framework".
+    rf"\b(?:(?:{AGENT_REFERENCE_PREPOSITION}|tools?\s+for)\s+"
+    rf"{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}+|"
+    rf"(?:{AGENT_CONTEXT_PREPOSITION}|tools?\s+for)\s+{AGENT_MODIFIER_TERM}{{0,5}}?multi[- ]agents?\b|"
+    rf"(?P<prefix>{AGENT_REFERENCE_PREPOSITION}\s+(?:{AGENT_MODIFIER}\s+){{0,4}}?)"
+    rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
+)
+
+# Require a description that supports the category for ambiguous search and seed matches.
 CATEGORY_SIGNALS = {
+    "AI Agents & Frameworks": re.compile(
+        # Plural subjects describe the project itself. Mid-sentence mentions
+        # such as "give coding agents new skills" need a separate capability.
+        rf"{AGENT_CLAUSE_START}(?:(?:open[- ]source|local|autonomous|ai)\s+)*coding agents\b|"
+        rf"\b(?:multi[- ]agents?|agent(?:ic)? {AGENT_FRAMEWORK_NOUN}s?|"
+        rf"agent orchestration|{AUTONOMOUS_AGENT}|coding agent|"
+        rf"{AGENT_PROVISION_VERB}\s+(?:ai(?:\s+coding)?|coding)\s+agents?)\b", re.I
+    ),
+    "RAG & Vector Systems": re.compile(
+        r"\b(?:retrieval[- ]augmented generation|retriev(?:es?|ing) context for generation|"
+        r"(?:stor(?:es?|ing)|search(?:es|ing)?) (?:vector )?embeddings?|"
+        r"(?:agentic|knowledge|vectorless|(?:reasoning|graph)[- ]based) rag|"
+        r"(?:graph[- ]?)?rag (?:engine|framework|pipeline|server|system)s?|"
+        r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
+    ),
+    "MLOps & Data Engineering": re.compile(
+        r"\b(?:mlops|llmops|model (?:serving|deployments?|monitoring|registry)|"
+        r"track(?:s|ing)? (?:ml )?experiments?|serv(?:es?|ing) (?:ml )?models?|"
+        r"experiment tracking|feature stores?|data (?:pipelines?|ingestion|orchestration|"
+        r"observability|versioning|quality)|workflow orchestration|etl)\b", re.I
+    ),
+    "Edge AI & Quantization": re.compile(
+        r"\b(?:quanti[sz](?:ation|e[ds]?|ing)|gguf|gptq|awq|tinyml|mobile inference|"
+        r"inference on (?:(?:mobile|embedded|edge) )?devices?|"
+        r"on[- ]device (?:ai|ml|inference|models?|llms?)|device[- ]native (?:foundation )?models?|"
+        r"(?<!cutting[- ])edge (?:ai|devices?|inference))\b", re.I
+    ),
     "Ethics, Safety & Alignment": re.compile(
-        r"\b(?:ai safety|ai alignment|align(?:ing)? (?:language )?models|"
+        r"\b(?:ai safety|evaluat(?:es?|ing) model safety|ai alignment|align(?:ing)? (?:language )?models|"
         r"red[- ]team(?:ing)?|guardrails?|auditing|governance|safety[- ]net|"
         r"prompt injections?|jailbreaks?|fairness|interpretability|trustworthiness)\b", re.I
     ),
@@ -224,7 +418,7 @@ def parse_github_response(response: requests.Response, *, search: bool) -> dict[
     else:
         items = [payload]
     for item in items:
-        if not isinstance(item, dict) or not REPO_NAME.fullmatch(str(item.get("full_name", ""))):
+        if not isinstance(item, dict) or not is_valid_repo_name(item.get("full_name")):
             if not search and is_explicitly_nonpublic(payload):
                 # The request still identifies the seed to suppress. An invalid
                 # destination cannot confirm or replace its saved redirect.
@@ -385,16 +579,30 @@ def search_github(query: str, limit: int = QUERY_RESULT_LIMIT) -> list[dict[str,
     return [catalog_record(repo) for repo in results if is_public_repo(repo)]
 
 
+def is_valid_repo_name(name: object) -> bool:
+    return (
+        isinstance(name, str)
+        and REPO_NAME.fullmatch(name) is not None
+        and all(part not in {".", ".."} for part in name.split("/"))
+    )
+
+
 def load_local_data() -> dict[str, Any]:
     if DATA_PATH.exists():
         with open(DATA_PATH, "r", encoding="utf-8") as f:
             try:
-                data = json.load(f)
-            except Exception:
+                data = json.load(f, object_pairs_hook=unique_json_fields)
+            except (json.JSONDecodeError, UnicodeDecodeError):
                 return {}
         if isinstance(data, dict):
+            # Redirects can reuse a cached record after a failed seed lookup.
+            # Its key may be an alias, so it cannot supply a missing full_name.
             return {
-                name: catalog_record(repo) for name, repo in data.items() if is_public_repo(repo)
+                name: catalog_record(repo)
+                for name, repo in data.items()
+                if is_valid_repo_name(name)
+                and is_public_repo(repo)
+                and is_valid_repo_name(repo.get("full_name"))
             }
     return {}
 
@@ -418,11 +626,7 @@ def load_seed_redirects() -> dict[str, str]:
         raise ValueError(f"Expected a mapping of seed names to destinations in {path}")
     redirects = {}
     for name, target in stored.items():
-        if (
-            not REPO_NAME.fullmatch(name)
-            or not isinstance(target, str)
-            or not REPO_NAME.fullmatch(target)
-        ):
+        if not is_valid_repo_name(name) or not is_valid_repo_name(target):
             raise ValueError(f"Invalid repository name in {path}")
         key, destination = name.casefold(), target.casefold()
         if key == destination or key in redirects:
@@ -492,7 +696,7 @@ def load_curation() -> dict[str, dict[str, Any]]:
     rules = {}
     for name, rule in records.items():
         key = name.casefold()
-        if not REPO_NAME.fullmatch(name) or key in rules or not isinstance(rule, dict):
+        if not is_valid_repo_name(name) or key in rules or not isinstance(rule, dict):
             raise ValueError(f"Invalid or duplicate repository in {path}: {name}")
         if "exclude_from" in rule:
             categories = rule["exclude_from"]
@@ -540,6 +744,27 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
     )
 
 
+def matches_category(category: str, description: str) -> bool:
+    signal = CATEGORY_SIGNALS.get(category)
+    if category == "AI Agents & Frameworks":
+        description = HTTP_USER_AGENT.sub(".", description)
+        description = AGENT_COMPOUND.sub(lambda match: match[0].replace("-", " "), description)
+        # Remove agents already in use before identifying the object being given.
+        description = AGENT_RECIPIENT_CONTEXT.sub(r"\g<recipient>", description)
+        description = AGENT_GIVEN_TO_USER.sub("provide ", description)
+        # Reduce "build and customize" to "build" before masking accessories.
+        # This keeps the shared object available for the plugin check.
+        description = AGENT_COORDINATED_ACTION.sub(r"\g<action> ", description)
+        description = AGENT_ACCESSORY.sub(".", description)
+        # Check capabilities such as "for running a coding agent" first.
+        if AGENT_ACTION.search(description) or AGENT_WORKFLOW_FRAMEWORK.search(description):
+            return True
+        # Remove entire target lists. For a single reference, keep the prefix
+        # because it may describe a separate capability.
+        description = AGENT_REFERENCE.sub(r"\g<prefix> ", description)
+    return signal is None or bool(signal.search(description))
+
+
 def rank_category(
     category: str,
     repos: list[dict[str, Any]],
@@ -554,19 +779,20 @@ def rank_category(
         if category in rule.get("exclude_from", ())
     }
     candidates = {}
-    signal = CATEGORY_SIGNALS.get(category)
     for repo in repos:
-        name = repo.get("full_name", "")
-        key = name.casefold()
-        rule = rules.get(key, {})
-        if not REPO_NAME.fullmatch(name) or redirects.get(key, key) in excluded:
+        name = repo.get("full_name")
+        if not is_valid_repo_name(name):
             continue
+        key = name.casefold()
+        if redirects.get(key, key) in excluded:
+            continue
+        rule = rules.get(key, {})
         if "category" in rule:
             if rule["category"] != category:
                 continue
             # Editorial fields belong to the published entry, never the GitHub cache.
             repo = repo | rule
-        elif signal and not signal.search(repo.get("description") or ""):
+        elif not matches_category(category, repo.get("description") or ""):
             continue
         if is_valid_repo(repo, activity_cutoff=activity_cutoff):
             candidates.setdefault(key, repo)
@@ -597,10 +823,50 @@ def load_history(path: Path, today: dt.date) -> dict[str, dict[str, int]]:
         if (today - date).days > MAX_BASELINE_AGE:
             continue
         for name, count in snapshot.items():
-            if not REPO_NAME.fullmatch(name) or type(count) is not int or count < 0:
+            if not is_valid_repo_name(name) or type(count) is not int or count < 0:
                 raise ValueError(f"Invalid star count or repository for {day}: {name}")
         recent[day] = snapshot
     return recent
+
+
+def category_link(category: str) -> str:
+    # GitHub keeps one hyphen per space, including around removed punctuation.
+    anchor = re.sub(r"[^\w-]", "", category.strip().lower().replace(" ", "-"))
+    return f"[{category}](#{anchor})"
+
+
+WeeklyProjects = dict[str, tuple[str, dict[str, Any]]]
+
+
+def weekly_highlights(ranked: list[str], projects: WeeklyProjects) -> list[str]:
+    """Favor the first two per category, then fill spare slots in rank order."""
+    counts = Counter()
+    preferred, overflow = [], []
+    for key in ranked:
+        category, _ = projects[key]
+        counts[category] += 1
+        if counts[category] <= WEEKLY_CATEGORY_LIMIT:
+            preferred.append(key)
+        else:
+            overflow.append(key)
+    selected = set((preferred + overflow)[:WEEKLY_LIMIT])
+    return [key for key in ranked if key in selected]
+
+
+def additions_table(keys: list[str], projects: WeeklyProjects) -> list[str]:
+    lines = [
+        "| Project | Category | What it does | Stars |",
+        "| --- | --- | --- | ---: |",
+    ]
+    for key in keys:
+        category, repo = projects[key]
+        summary = textwrap.shorten(repo.get("description") or "No description", 150, placeholder="…")
+        summary = summary.replace("|", r"\|").replace("<", "&lt;").replace(">", "&gt;")
+        lines.append(
+            f"| [{repo['full_name']}]({repo['html_url']}) | {category_link(category)} "
+            f"| {summary} | {repo['stargazers_count']:,} |"
+        )
+    return lines + [""]
 
 
 def weekly_discovery(
@@ -610,7 +876,7 @@ def weekly_discovery(
     redirects: dict[str, str] | None = None,
 ) -> list[str]:
     """Record only published projects, counting cross-listed repositories once."""
-    projects = {}
+    projects: WeeklyProjects = {}
     for category, repos in categories_data.items():
         for repo in repos:
             projects.setdefault(repo["full_name"].casefold(), (category, repo))
@@ -627,15 +893,15 @@ def weekly_discovery(
     for old, current in (redirects or {}).items():
         if old in previous:
             previous.setdefault(current, previous[old])
-    gains = []
+    gains = {}
     additions = []
     for key, (_, repo) in projects.items():
         if key not in previous:
-            additions.append(repo)
+            additions.append(key)
         else:
             gain = repo["stargazers_count"] - previous[key]
             if gain > 0:
-                gains.append((gain, key))
+                gains[key] = gain
 
     days = (today - dt.date.fromisoformat(baseline)).days
     lines = [
@@ -645,6 +911,12 @@ def weekly_discovery(
         f"{len(projects) - len(additions)} projects appeared on both lists.",
         "",
     ]
+    if max(len(gains), len(additions)) > WEEKLY_LIMIT:
+        lines.extend([
+            f"Each preview highlights up to {WEEKLY_LIMIT} projects, "
+            f"with at most {WEEKLY_CATEGORY_LIMIT} per category when possible.",
+            "",
+        ])
     if gains:
         lines.extend([
             "### Biggest star gains",
@@ -652,33 +924,37 @@ def weekly_discovery(
             f"| Project | Category | Stars | {days}-day gain |",
             "| --- | --- | ---: | ---: |",
         ])
-        gains.sort(key=lambda pair: (-pair[0], pair[1]))
-        for gain, key in gains[:WEEKLY_LIMIT]:
+        ranked = sorted(gains, key=lambda key: (-gains[key], key))
+        for key in weekly_highlights(ranked, projects):
             category, repo = projects[key]
             lines.append(
-                f"| [{repo['full_name']}]({repo['html_url']}) | {category} "
-                f"| {repo['stargazers_count']:,} | +{gain:,} |"
+                f"| [{repo['full_name']}]({repo['html_url']}) | {category_link(category)} "
+                f"| {repo['stargazers_count']:,} | +{gains[key]:,} |"
             )
         lines.append("")
     if additions:
         # Surface smaller projects among the newly listed or returning entries.
-        additions.sort(key=lambda repo: (repo["stargazers_count"], repo["full_name"].casefold()))
+        additions.sort(key=lambda key: (projects[key][1]["stargazers_count"], key))
+        preview = weekly_highlights(additions, projects)
         lines.extend([
             "### New to the list",
             "",
-            f"Showing {min(WEEKLY_LIMIT, len(additions))} of {len(additions)} new or returning "
+            f"Showing {len(preview)} of {len(additions)} new or returning "
             f"projects since {baseline}, starting with the fewest stars.",
             "",
-            "| Project | What it does | Stars |",
-            "| --- | --- | ---: |",
+            *additions_table(preview, projects),
         ])
-        for repo in additions[:WEEKLY_LIMIT]:
-            summary = textwrap.shorten(repo.get("description") or "No description", 150, placeholder="…")
-            summary = summary.replace("|", r"\|")
-            lines.append(
-                f"| [{repo['full_name']}]({repo['html_url']}) | {summary} | {repo['stargazers_count']:,} |"
-            )
-        lines.append("")
+        if len(additions) > len(preview):
+            # Stable sort keeps the least-starred projects first within each category.
+            additions.sort(key=lambda key: projects[key][0])
+            lines.extend([
+                "<details>",
+                f"<summary>Browse all {len(additions)} new or returning projects by category</summary>",
+                "",
+                *additions_table(additions, projects),
+                "</details>",
+                "",
+            ])
     if not gains and not additions:
         lines.extend(["No positive star gains or new entries in this period.", ""])
     return lines
@@ -695,7 +971,7 @@ def generate_markdown(
     md = [
         "# Awesome AI",
         "",
-        "Find AI tools, frameworks and datasets by task. The catalog updates daily with "
+        "Find AI tools, frameworks and datasets [by task](#contents). The catalog updates daily with "
         "reviewed picks and GitHub search results.",
         "",
         f"> Last Updated: {today} (UTC)",
@@ -705,10 +981,8 @@ def generate_markdown(
         ""
     ]
     
-    for cat in CATEGORIES.keys():
-        # GitHub keeps one hyphen per space, including around removed punctuation.
-        anchor = re.sub(r"[^\w-]", "", cat.strip().lower().replace(" ", "-"))
-        md.append(f"- [{cat}](#{anchor})")
+    for cat in CATEGORIES:
+        md.append(f"- {category_link(cat)}")
     
     md.append("")
     
@@ -760,8 +1034,9 @@ def read_seed_sources() -> list[tuple[str, str]]:
         if not match:
             continue
 
-        owner, name = match.groups()
-        full_name = f"{owner}/{name}"
+        full_name = "/".join(match.groups())
+        if not is_valid_repo_name(full_name):
+            continue
         category = category.strip()
         if separator and category not in CATEGORIES:
             print(f"Skipping seed on line {line_number} with unknown category.", file=sys.stderr)
@@ -877,6 +1152,10 @@ def load_seed_candidates(
     for name, repo in local_data.items():
         key = name.casefold()
         target = repo.get("full_name", name).casefold()
+        # Older caches may repeat the same destination under different casing.
+        # A failed seed lookup must never pick a destination by JSON order.
+        if key in cached_targets and cached_targets[key] != target:
+            raise ValueError(f"Conflicting repository destinations in {DATA_PATH}")
         cached_targets[key] = target
         # Prefer a canonical record over an older copy stored under an alias.
         if key == target or target not in cached_records:

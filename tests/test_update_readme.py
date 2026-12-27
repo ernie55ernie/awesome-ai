@@ -199,7 +199,7 @@ class UpdateReadmeTests(unittest.TestCase):
                     excluded, allowed = catalog.split("## Allowed\n")
                     self.assertNotIn("[New/Project]", excluded)
                     self.assertIn("[New/Project]", allowed)
-                    self.assertIn("| Allowed | 500 | +50 |", weekly)
+                    self.assertIn("| [Allowed](#allowed) | 500 | +50 |", weekly)
                     redirects = dict.fromkeys(order, "new/project")
                     self.assertEqual(update_readme.load_seed_redirects(), redirects)
                     stored = json.loads(self.data_path.read_bytes())
@@ -268,7 +268,7 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertNotIn(f"[{name}]", excluded)
                     self.assertIn(f"[{name}]", allowed)
                     self.assertIn(
-                        f"[{name}]({target['html_url']}) | Allowed | 500 | +50 |", weekly
+                        f"[{name}]({target['html_url']}) | [Allowed](#allowed) | 500 | +50 |", weekly
                     )
                     self.assertNotIn("### New to the list", weekly)
                     expected_cache = {name: target}
@@ -410,9 +410,11 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertEqual(update_readme.load_seed_redirects(), {})
         self.assertEqual(list(json.loads(self.history_path.read_bytes()).values()), [{}])
 
-    def test_duplicate_editorial_keys_stop_refresh_before_fetching(self):
+    def test_invalid_editorial_keys_stop_refresh_before_fetching(self):
         self.get.side_effect = AssertionError("Invalid curation must stop before GitHub requests")
         for entry in (
+            '"owner/..": {"category": "Test category", "description": "Pick"}',
+            '"./repo": {"exclude_from": ["Test category"]}',
             '"owner/tool": {"exclude_from": ["Test category"]}, '
             '"owner/tool": {"category": "Test category", "description": "Pick"}',
             '"owner/tool": {"exclude_from": ["Test category"]}, '
@@ -425,12 +427,14 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assertEqual(update_readme.main(), 1)
                 self.assert_catalog_unchanged()
 
-    def test_duplicate_weekly_history_keys_stop_refresh_before_fetching(self):
+    def test_invalid_weekly_history_keys_stop_refresh_before_fetching(self):
         day = datetime.now(timezone.utc).date() - timedelta(days=7)
         redirects = b'{"old/repo": "previous/repo"}\n'
         self.redirects_path.write_bytes(redirects)
         self.get.side_effect = AssertionError("Invalid history must stop before GitHub requests")
         for history in (
+            f'{{"{day}": {{"owner/.": 100}}}}',
+            f'{{"{day}": {{"../repo": 100}}}}',
             f'{{"{day}": {{"owner/tool": 100}}, "{day}": {{"owner/tool": 200}}}}',
             f'{{"{day}": {{"owner/tool": 100, "owner/tool": 200}}}}',
             f'{{"{day}": {{"owner/tool": 100, "Owner/Tool": 200}}}}',
@@ -1528,6 +1532,53 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertNotIn(name.casefold(), readme)
                 self.assertEqual(self.get.call_count, 3)
 
+    def test_cache_requires_a_canonical_name_but_allows_aliases(self):
+        target = repository("new/project")
+        aliases = {"old/project": target, "other/project": target}
+        cache = aliases | {"old/..": target}
+        for i, name in enumerate((None, 42, "", "no-owner", "owner/repo/path", "owner/..")):
+            cache[f"bad/repo-{i}"] = target | {"full_name": name}
+        self.data_path.write_text(json.dumps(cache), encoding="utf-8")
+        self.assertEqual(update_readme.load_local_data(), aliases)
+
+    def test_conflicting_cache_keys_stop_refresh_before_fetching(self):
+        self.get.return_value = search_response()
+        first = json.dumps(repository("first/project"))
+        second = json.dumps(repository("second/project"))
+        for name in ("old/project", "Old/Project"):
+            entries = [f'"old/project": {first}', f'"{name}": {second}']
+            for index, order in enumerate((entries, entries[::-1])):
+                with self.subTest(name=name, order=index):
+                    self.existing_data = ("{" + ", ".join(order) + "}").encode()
+                    self.data_path.write_bytes(self.existing_data)
+                    self.assertEqual(update_readme.main(), 1)
+                    self.get.assert_not_called()
+                    self.assert_catalog_unchanged()
+
+    def test_malformed_cache_still_falls_back_to_empty(self):
+        for raw in (b'{"incomplete":', b'\xff'):
+            with self.subTest(raw=raw):
+                self.data_path.write_bytes(raw)
+                self.assertEqual(update_readme.load_local_data(), {})
+
+    def test_failed_seed_lookup_ignores_unnamed_cached_redirect_target(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/old/repo | Test category\n", encoding="utf-8"
+        )
+        redirects = {"old/repo": "new/project"}
+        self.redirects_path.write_text(json.dumps(redirects), encoding="utf-8")
+        self.data_path.write_text(
+            json.dumps({"new/project": {"visibility": "public", "private": False}}),
+            encoding="utf-8",
+        )
+        self.get.side_effect = [
+            github_response(404, {}), search_response(), search_response()
+        ]
+
+        self.assertEqual(update_readme.main(), 0)
+        self.assertEqual(json.loads(self.data_path.read_bytes()), {})
+        self.assertEqual(update_readme.load_seed_redirects(), redirects)
+
     def test_failed_categorized_lookup_keeps_cached_redirect_until_success(self):
         self.seed_sources_path.write_text("https://github.com/old/repo\n", encoding="utf-8")
         self.curated_path.write_text(json.dumps({
@@ -1618,7 +1669,7 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertNotIn("old/repo", readme.casefold())
                     public = visibility == "public"
                     if public:
-                        self.assertIn("| Allowed | 500 | +50 |", readme)
+                        self.assertIn("| [Allowed](#allowed) | 500 | +50 |", readme)
                         catalog = readme.split("## Contents")[1]
                         excluded, allowed = catalog.split("## Allowed\n")
                         self.assertNotIn("[New/Repo]", excluded)
@@ -1738,7 +1789,7 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertNotIn("[New/Repo]", excluded)
         self.assertEqual(allowed.count("[New/Repo]"), 1)
         self.assertNotIn("old/repo", readme.casefold())
-        self.assertIn("| Allowed | 600 | +150 |", weekly)
+        self.assertIn("| [Allowed](#allowed) | 600 | +150 |", weekly)
         self.assertNotIn("### New to the list", weekly)
         history["2026-06-15"] = {"New/Repo": 600}
         self.assertEqual(json.loads(self.history_path.read_bytes()), history)
@@ -1761,6 +1812,7 @@ class UpdateReadmeTests(unittest.TestCase):
     def test_invalid_redirects_preserve_previous_publication(self):
         for stored in (
             '[]', '{"old/repo": null}', '{"old/repo": "OLD/Repo"}',
+            '{"../repo": "new/repo"}', '{"old/repo": "new/.."}',
             '{"old/repo": "a/b", "OLD/REPO": "b/c"}',
         ):
             with self.subTest(stored=stored):
@@ -1930,6 +1982,18 @@ class UpdateReadmeTests(unittest.TestCase):
                 )
                 self.assertEqual([call.args[0] for call in self.sleep.call_args_list], waits)
 
+    def test_seed_sources_skip_dot_segments_but_keep_dotted_names(self):
+        self.seed_sources_path.write_text(
+            "https://github.com/owner/..\n"
+            "https://github.com/./repo | Test category\n"
+            "https://github.com/owner/.github\n"
+            "https://github.com/owner/repo.py | Test category\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(update_readme.read_seed_sources(), [
+            ("owner/.github", ""), ("owner/repo.py", "Test category"),
+        ])
+
     def test_missing_optional_seed_still_allows_catalog_update(self):
         self.seed_sources_path.write_text(
             "https://github.com/seed/missing\n", encoding="utf-8"
@@ -2014,6 +2078,7 @@ class DiscoveryTests(unittest.TestCase):
     def test_category_relevance_filters_false_matches_before_ranking(self):
         for category, wrong, right in [
             ("Ethics, Safety & Alignment", "AI video subtitle alignment", "AI safety evaluations"),
+            ("Ethics, Safety & Alignment", "Evaluate road safety", "Evaluate model safety"),
             ("Ethics, Safety & Alignment", "Prompt templates", "Detect prompt injection."),
             (
                 "Ethics, Safety & Alignment",
@@ -2022,8 +2087,628 @@ class DiscoveryTests(unittest.TestCase):
                 "and harmful outputs.",
             ),
             ("Datasets & Training Data", "Annotate training examples", "Speech corpus for ASR"),
+            ("AI Agents & Frameworks", "HTTP user-agent parser", "Multi-agent framework"),
+            ("AI Agents & Frameworks", "Design tools for your coding agent", "AI agent toolkit"),
+            ("AI Agents & Frameworks", "Skills for coding agents", "Coding agent for your terminal"),
+            (
+                "AI Agents & Frameworks",
+                "A skill to stop your coding agent from burying the answer. ADHD-friendly output.",
+                "A skill to stop your coding agent from burying the answer. Also runs a coding agent.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for a coding agent that runs in your terminal",
+                "Coding agent that runs in your terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for coding agents that run in your terminal",
+                "Coding agents that run in your terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Skills that give coding agents new capabilities",
+                "Open-source AI coding agents for your terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Skills that give your coding agent new capabilities",
+                "Your coding agent for the terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A skill that gives an AI coding agent new capabilities",
+                "A coding agent that gives users new capabilities",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Skills giving your coding agent new capabilities",
+                "Skills giving your coding agent new capabilities. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Agent skills that give your coding-agent new capabilities",
+                "A coding-agent with skills that give it new capabilities",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An IDE for teams using a coding agent",
+                "An IDE for teams that includes a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An IDE for teams using coding agents",
+                "An IDE for teams that includes coding agents",
+            ),
+            ("AI Agents & Frameworks", "A toolkit for AI agents", "A toolkit that provides AI agents"),
+            (
+                "AI Agents & Frameworks",
+                "A toolkit for teams using an agent framework",
+                "A toolkit for teams that provides an agent framework",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Skills for use with a coding agent",
+                "Skills for use with a coding agent. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for use with an agent framework",
+                "An agent framework with plugins for use with an agent framework",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin that integrates with an agent framework",
+                "A coding agent with a plugin that integrates with an agent framework",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An extension compatible with any coding agent",
+                "An extension compatible with any coding agent. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin compatible with multi-agent systems and agent frameworks",
+                "An agent framework that integrates with a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An IDE plugin that supports any coding agent",
+                "An IDE plugin that supports running a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An IDE plugin that runs in a coding agent",
+                "An IDE plugin that runs a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An IDE plugin that runs in a multi-agent system",
+                "An IDE plugin that runs a multi-agent system",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An extension running inside an agent framework",
+                "A coding agent that runs in an IDE",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin to support a coding agent",
+                "A plugin to support running a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An extension supporting multi-agent systems",
+                "A multi-agent system supporting IDE extensions",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An add-on with support for multi-agent systems",
+                "Build customer support agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Design tools for your AI coding agent",
+                "AI coding agent for your terminal",
+            ),
+            ("AI Agents & Frameworks", "Skills for an AI coding agent", "An open source coding agent"),
+            (
+                "AI Agents & Frameworks",
+                "Extensions for your favorite AI coding agent",
+                "Your AI coding agent for the terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "🤖 Skills for your AI coding agent",
+                "🤖 Your AI coding agent for the terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Orbit — extensions for your AI coding agent",
+                "Orbit — your AI coding agent for the terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Skills for coding agent workflows",
+                "Toolkit for building agents and coding agent workflows",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Extensions for your custom open-source AI coding agent",
+                "Tools for your coding agent. Also includes a coding agent for the terminal.",
+            ),
+            ("AI Agents & Frameworks", "Tools to extend your AI coding agent", "Orchestrate agents"),
+            (
+                "AI Agents & Frameworks",
+                "Tools for an autonomous coding agent",
+                "An agent framework with tools for your AI coding agent",
+            ),
+            ("AI Agents & Frameworks", "Tools for autonomous AI agents", "An autonomous AI agent"),
+            (
+                "AI Agents & Frameworks",
+                "Policy enforcement for autonomous agents",
+                "Policy enforcement for autonomous agents. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Extensions for a coding agent framework",
+                "A framework for running a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin for a coding-agent framework",
+                "A coding-agent for your terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for coding-agent frameworks",
+                "Coding-agents that run in your terminal",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build coding-agent plugins",
+                "Build coding-agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An extension for an agent-framework",
+                "An agent-framework for coordinating autonomous-agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools to extend your coding agent SDK",
+                "SDK for building a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Skills for your AI coding agent toolkit",
+                "Build coding agents",
+            ),
+            ("AI Agents & Frameworks", "Plugins for AI coding agents", "Orchestrate coding agents"),
+            (
+                "AI Agents & Frameworks",
+                "IDE extension for a coding agent",
+                "IDE extension for running a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin for building coding agent plugins",
+                "A plugin for building coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An add-on for multi-agent systems",
+                "An add-on for orchestrating multi-agent systems",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Skills for your coding agent harness",
+                "Toolkit for agent orchestration and coding agent workflows",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for your coding agent SDK and tools for your coding agent framework",
+                "A library for orchestrating AI coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for coding agents and agent frameworks",
+                "Plugins for coding agents and agent frameworks. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for multi-agent workflows and coding agents",
+                "A framework for multi-agent workflows and coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for multi-agent workflows and an agent framework",
+                "A framework for coding agents and multi-agent workflows",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for multi-agent workflows and coding agents",
+                "An agent framework with plugins for multi-agent workflows and coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for coding agents, autonomous agents, and agent frameworks",
+                "Provides plugins for coding agents and also builds voice agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for voice and vision agents and agent frameworks",
+                "Provides plugins for code editors and builds agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Extends coding agents or AI agent toolkits",
+                "Build voice, vision and chat agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build dashboards and monitor agents",
+                "Build dashboards and run agents",
+            ),
+            ("AI Agents & Frameworks", "Monitor AI agents", "Build and monitor AI agents"),
+            (
+                "AI Agents & Frameworks",
+                "Build dashboards, run tests, and monitor coding agents",
+                "Build, run, and monitor coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build dashboards and track coding agents",
+                "Build and track coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build dashboards and test coding agents",
+                "Build, run, and test coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build dashboards and test a coding agent",
+                "Build, deploy, and test a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build, test, and deploy coding agent plugins",
+                "Build, test, and deploy a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run diagnostics and benchmark a coding agent",
+                "Run and benchmark a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build dashboards or test a coding agent",
+                "Build test agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Benchmark running a coding agent locally",
+                "An IDE extension that runs a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for your coding agent toolkit.",
+                "Tools for your coding agent toolkit. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "SDK for building coding agent extensions",
+                "Framework for running a local coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools for building AI coding agent plugins",
+                "SDK for building a custom coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "SDK for building coding agent skills",
+                "Library for orchestrating multiple local AI coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build coding agent plugins",
+                "Build coding agent plugins. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build coding agent framework plugins",
+                "Build a local coding agent with plugins",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build coding agent IDE plugins",
+                "Build coding agent IDE plugins. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A coding agent IDE plugin",
+                "A coding agent with IDE plugins",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A coding agent VS Code extension",
+                "A coding agent supports IDE plugins",
+            ),
+            ("AI Agents & Frameworks", "Build coding agent CLI tools", "A coding agent calls tools"),
+            (
+                "AI Agents & Frameworks",
+                "Build coding agent tools",
+                "Build a coding agent with tools",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build coding agent tool",
+                "Tools for building coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin that extended a coding agent",
+                "Build a customized coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build tools for a coding agent",
+                "Run a self-hosted AI coding agent",
+            ),
+            ("AI Agents & Frameworks", "Build tools for a custom agent", "Build custom agents"),
+            ("AI Agents & Frameworks", "Build tools for agents", "Build voice and vision agents"),
+            (
+                "AI Agents & Frameworks",
+                "Build tools for a team of AI agents",
+                "Build a team of AI agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Monitor a team of agents",
+                "Orchestrate a team of coding agents",
+            ),
+            ("AI Agents & Frameworks", "Run tests of AI agents", "Run hundreds of AI agents"),
+            (
+                "AI Agents & Frameworks",
+                "Build and deploy tools for agents",
+                "Build and deploy AI agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build, test, and deploy tools for AI agents",
+                "Build, test, and deploy AI agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build, test and deploy plugins for AI agents",
+                "Build, test and deploy AI agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Customize a coding agent",
+                "Build and customize a coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A plugin for configuring autonomous agents",
+                "A framework for building and configuring autonomous agents.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build and configure coding agent plugins",
+                "Build and configure a coding agent with plugins",
+            ),
+            ("AI Agents & Frameworks", "Tools for a local agent", "Run a local agent"),
+            ("AI Agents & Frameworks", "Run tests against AI agents", "Run coding agents"),
+            ("AI Agents & Frameworks", "Run tests on AI agents", "Run on-device agents"),
+            (
+                "AI Agents & Frameworks",
+                "A coding agent benchmark suite",
+                "A coding agent with a benchmark suite",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A coding agent monitoring dashboard",
+                "A coding agent monitoring dashboard. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An agent framework benchmark",
+                "An agent framework that runs benchmarks",
+            ),
+            ("AI Agents & Frameworks", "Coding agent tests", "A coding agent tests code"),
+            ("AI Agents & Frameworks", "Coding agent benchmarks", "A coding agent benchmarks models"),
+            (
+                "AI Agents & Frameworks",
+                "Run coding agent benchmarks and tests",
+                "A coding agent benchmarks and tests models",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run coding agent tests and benchmarks",
+                "A coding agent tests and benchmarks models",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run coding agent tests & benchmarks on Linux",
+                "A coding agent tests & benchmarks models on Linux",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A suite of coding agent benchmarks for Python",
+                "A coding agent benchmarks Python models",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Coding agent tests on Linux",
+                "A coding agent tests on-device models",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Coding agent benchmarks in Python",
+                "A coding agent benchmarks in-house applications",
+            ),
+            ("AI Agents & Frameworks", "Coding agents test suite", "Coding agents test code"),
+            ("AI Agents & Frameworks", "Coding agents benchmark", "Coding agents benchmark models"),
+            (
+                "AI Agents & Frameworks",
+                "A CLI that evaluates a coding agent",
+                "A coding agent that evaluates code",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "This tool evaluates an agent framework",
+                "A coding agent evaluates tools",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A tool that evaluated a coding agent",
+                "Build an evaluated coding agent",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A harness for evaluating multi-agent systems",
+                "Build and evaluate coding agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run tests against a coding agent",
+                "Run tests against a coding agent. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run tests against multi-agent systems",
+                "Run multi-agent systems",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Monitoring tools for multi-agent systems",
+                "Tools for building multi-agent systems",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "A harness for testing multi-agent systems",
+                "Automated Penetration Testing Agentic Framework",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run checks against multi-agent systems and agent frameworks",
+                "Build and test multi-agent systems",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run shell commands from coding agents",
+                "Run coding agents that execute shell commands",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run shell commands from multi-agent systems",
+                "A framework for multi-agent workflows",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run shell commands from multi-agent systems and coding agents",
+                "Build multi-agent systems that execute shell commands",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Run diagnostics on a multi-agent system",
+                "AI Agent Engineering Platform built on an Open Source TypeScript AI Agent Framework",
+            ),
+            ("AI Agents & Frameworks", "Build HTTP user agents", "Build resilient agents"),
+            ("AI Agents & Frameworks", "Build HTTP user-agents", "Build user-defined agents"),
+            (
+                "AI Agents & Frameworks",
+                "An HTTP User-Agent Framework for parsing browser strings",
+                "An HTTP User-Agent Framework. Also includes an AI agent toolkit.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "An HTTP user agent framework for parsing browser strings",
+                "Build user-defined agents that parse HTTP user agent strings",
+            ),
+            ("AI Agents & Frameworks", "Build an HTTP-User-Agent SDK", "Build end-user agents"),
+            (
+                "AI Agents & Frameworks",
+                "Orchestrate HTTP user agents",
+                "Orchestrate user-facing agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Tools to extend an agent framework",
+                "A framework for multi-agent workflows",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for specialized agents",
+                "Orchestrate specialized agents",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Extensions for an AI agent framework",
+                "An agent framework with extensions for an AI agent framework",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for a multi-agent framework",
+                "Plugins for a multi-agent framework. Also includes an agent framework.",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Plugins for an agentic framework",
+                "An SDK for building a multi-agent framework",
+            ),
+            (
+                "AI Agents & Frameworks",
+                "Build agentic workflows",
+                "An SDK for building an agentic framework",
+            ),
+            ("MLOps & Data Engineering", "Machine learning for JavaScript", "Model serving on GPUs"),
+            ("MLOps & Data Engineering", "Train a speech model", "Schedule data pipelines"),
+            (
+                "MLOps & Data Engineering",
+                "Track expenses and serve reports",
+                "Track experiments and serve models",
+            ),
+            ("MLOps & Data Engineering", "Track expenses", "Track experiments"),
+            ("MLOps & Data Engineering", "Serve websites", "Serve models"),
+            ("Edge AI & Quantization", "Note taking with cutting-edge AI", "On-device inference"),
+            ("Edge AI & Quantization", "Edge browser assistant", "Post-training quantization"),
+            ("Edge AI & Quantization", "Optimizes models", "Quantizes models"),
+            ("Edge AI & Quantization", "Optimises models", "Quantises models"),
+            ("Edge AI & Quantization", "Edge native messaging", "Device-native foundation models"),
+            (
+                "Edge AI & Quantization",
+                "Manage mobile devices",
+                "Run inference on mobile devices",
+            ),
+            ("Edge AI & Quantization", "Run inference on servers", "Run inference on devices"),
+            ("RAG & Vector Systems", "Vector graphics editor", "Vector database with filters"),
+            (
+                "RAG & Vector Systems",
+                "Store and search images",
+                "Store and search embeddings by cosine similarity",
+            ),
+            ("RAG & Vector Systems", "Store images", "Store embeddings"),
+            ("RAG & Vector Systems", "Retrieve files", "Retrieve context for generation"),
+            ("RAG & Vector Systems", "Rag doll simulator", "Retrieval-augmented generation"),
+            ("RAG & Vector Systems", "Graph paper", "Document search with graph-based RAG"),
+            ("RAG & Vector Systems", "Agentic coding", "Agentic RAG for document search"),
+            ("RAG & Vector Systems", "Vectorless graphics", "Vectorless RAG"),
+            (
+                "RAG & Vector Systems",
+                "A knowledge base for AI agents",
+                "Self-evolving Context Database for AI Agents. Unify Agent Memory, Knowledge RAG and Skills.",
+            ),
+            (
+                "RAG & Vector Systems",
+                "Simulate a cleaning rag",
+                "📑 PageIndex: Document Index for Vectorless, Reasoning-based RAG",
+            ),
         ]:
-            with self.subTest(category=category, right=right), patch.object(
+            with self.subTest(category=category, wrong=wrong, right=right), patch.object(
                 update_readme, "CATEGORY_LIMIT", 1
             ):
                 candidates = [
@@ -2034,6 +2719,140 @@ class DiscoveryTests(unittest.TestCase):
                     category, candidates, {}, datetime.now(timezone.utc) - timedelta(days=365)
                 )
                 self.assertEqual(selected, [candidates[1]])
+
+    def test_agent_recipients_need_an_independent_capability(self):
+        category = "AI Agents & Frameworks"
+        for description in (
+            "Keep your coding agent up to date with the latest web best practices",
+            "Keeps your coding agent up-to-date",
+            "Give your coding agent new skills",
+            "Give your AI coding agents context",
+            "Give a coding agent access to your files",
+            "An IDE extension that gives developers a coding agent plugin",
+            "Give your team an agent framework plugin",
+            "Give developers coding agent benchmarks",
+            "Give developers using a coding agent instant feedback",
+            "Give teams using an agent framework better observability",
+            "Give teams using a coding agent and an agent framework feedback",
+            "Give teams using an agent framework a coding agent plugin",
+            "Give anyone using a coding agent instant feedback",
+            "An IDE giving teams using an AI coding-agent better diagnostics",
+            "Give your agent framework new plugins",
+            "Stop your coding agent from running unsafe commands",
+            "Prevent a coding agent from accessing credentials",
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(update_readme.matches_category(category, description))
+                combined = description + ". Also provides a coding agent."
+                self.assertTrue(update_readme.matches_category(category, combined))
+        for description in (
+            "A coding agent that keeps your project up to date",
+            "Keep running a coding agent in the background",
+            "Build and keep your coding agent up to date",
+            "Give your team a coding agent",
+            "Give developers a coding agent using local models",
+            "Give teams using VS Code a coding agent",
+            "Give teams using an agent framework a coding agent",
+            "Give developers coding agents",
+            "Give your team AI coding agents",
+            "An IDE that gives developers a coding agent",
+            "An IDE extension that gives developers a coding agent",
+            "An SDK giving developers an agent framework",
+            "Give every developer an autonomous coding agent",
+            "Give your team an agent framework with plugins",
+            "Gives you a coding agent that runs in your terminal",
+        ):
+            with self.subTest(description=description):
+                self.assertTrue(update_readme.matches_category(category, description))
+
+    def test_evaluation_harnesses_are_not_agent_harnesses(self):
+        category = "AI Agents & Frameworks"
+        for description in (
+            "A test harness for multi-agent systems",
+            "An evaluation harness for multi-agent workflows",
+            "Evaluation harnesses for multi-agent systems",
+            "A coding agent benchmarking harness",
+            "Coding agent benchmarking harnesses",
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(update_readme.matches_category(category, description))
+                combined = description + ". Also includes a coding agent."
+                self.assertTrue(update_readme.matches_category(category, combined))
+        self.assertTrue(update_readme.matches_category(category, "A harness for multi-agent systems"))
+
+    def test_agent_evaluations_after_introductory_text(self):
+        category = "AI Agents & Frameworks"
+        for prefix in ("", "🧪 ", "Acme — ", "Acme: ", "Test suite. "):
+            for action in (
+                "Test a coding agent",
+                "This CLI tests a coding agent",
+                "This tool tests coding agents",
+                "Benchmark an agent framework",
+                "This CLI benchmarks an agent framework",
+                "These tools benchmark a coding agent",
+                "Benchmark the performance of an agent framework",
+                "This CLI benchmarks the performance of a coding agent",
+                "Evaluate an agent framework",
+                "Evaluation of an agent framework",
+                "Evaluations of multi-agent systems",
+                "Run automated tests of a coding agent",
+            ):
+                with self.subTest(prefix=prefix, action=action):
+                    description = prefix + action
+                    self.assertFalse(update_readme.matches_category(category, description))
+                    combined = description + ". Also provides a coding agent."
+                    self.assertTrue(update_readme.matches_category(category, combined))
+
+    def test_agent_actions_do_not_match_product_lists_or_passive_descriptions(self):
+        for description in (
+            "A guard for AI coding agents. Supports Grok Build, Hermes Agent, and Pi.",
+            "Independent auditing of AI agents. Run by human or the agent itself.",
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(update_readme.matches_category("AI Agents & Frameworks", description))
+
+    def test_plugin_reference_verbs_do_not_establish_agent_capabilities(self):
+        category = "AI Agents & Frameworks"
+        for verb, participle in [
+            ("extends", "extending"),
+            ("enhances", "enhancing"),
+            ("customizes", "customizing"),
+            ("customises", "customising"),
+            ("configures", "configuring"),
+            ("equips", "equipping"),
+            ("monitors", "monitoring"),
+            ("tracks", "tracking"),
+            ("supports", "supporting"),
+            ("stops", "stopping"),
+            ("prevents", "preventing"),
+            ("keeps", "keeping"),
+        ]:
+            for description in (
+                f"A plugin that {verb} your coding agent",
+                f"A plugin {participle} an agent framework",
+                f"A plugin that {verb} autonomous AI agents",
+            ):
+                with self.subTest(description=description):
+                    self.assertFalse(update_readme.matches_category(category, description))
+                    combined = f"{description}. Also includes an agent framework."
+                    self.assertTrue(update_readme.matches_category(category, combined))
+
+    def test_reviewed_category_overrides_automatic_matches_but_not_eligibility(self):
+        category = "RAG & Vector Systems"
+        cutoff = datetime.now(timezone.utc) - timedelta(days=365)
+        repo = repository("owner/tool") | {"description": "Build data pipelines"}
+        rules = {"owner/tool": {"category": category, "description": "Index documents."}}
+        self.assertEqual(update_readme.rank_category(category, [repo], {}, cutoff), [])
+        self.assertEqual(
+            update_readme.rank_category(category, [repo], rules, cutoff),
+            [repo | rules["owner/tool"]],
+        )
+        self.assertEqual(
+            update_readme.rank_category("MLOps & Data Engineering", [repo], rules, cutoff), []
+        )
+        self.assertEqual(
+            update_readme.rank_category(category, [repo | {"archived": True}], rules, cutoff), []
+        )
 
     def test_weekly_gains_compare_shared_projects_once_and_separate_additions(self):
         today = datetime(2026, 1, 2).date()
@@ -2060,10 +2879,57 @@ class DiscoveryTests(unittest.TestCase):
         self.assertLess(gains.index("Owner/Alpha"), gains.index("owner/beta"))
         self.assertNotIn("owner/new", gains)
         self.assertIn("owner/new", additions)
+        self.assertIn("[Second](#second)", additions)
+        self.assertNotIn("<details>", additions)
         self.assertIn(r"Read A \| B from a file.", additions)
         for name in ("owner/missing", "owner/same", "owner/falling", "owner/alpha"):
             self.assertNotIn(name, gains + additions)
         self.assertEqual(len(history["2026-01-02"]), 5)
+
+    def test_weekly_previews_diversify_independently_and_list_all_additions_by_category(self):
+        today = datetime(2026, 1, 2).date()
+        previous = {}
+        current = {"Datasets & Training Data": [], "Agents": [], "Vision": []}
+        for i, category in enumerate(["Datasets & Training Data"] * 4 + ["Agents"] * 2 + ["Vision"]):
+            previous[f"old/p{i}"] = 100 + i  # All have 500 stars now.
+            current[category].extend([
+                repository(f"old/p{i}"),
+                repository(f"new/p{i}") | {"stargazers_count": 200 + i},
+            ])
+        current["Vision"].append(repository("NEW/p0"))  # Count the first listing only.
+        current["Agents"][-1]["description"] = "Look up A | B\n</details>"
+        lines = update_readme.weekly_discovery(current, {"2025-12-26": previous}, today)
+        previews, full = "\n".join(lines).split("<details>")
+        gains, additions = previews.split("### New to the list")
+        for i in range(7):
+            with self.subTest(project=i):
+                selected = i in (0, 1, 4, 5, 6)
+                self.assertEqual(f"[old/p{i}]" in gains, selected)
+                self.assertEqual(f"[new/p{i}]" in additions, selected)
+                self.assertEqual(full.count(f"[new/p{i}]"), 1)
+        self.assertIn("Showing 5 of 7", additions)
+        self.assertIn("[Datasets & Training Data](#datasets--training-data)", additions)
+        self.assertIn("Browse all 7", full)
+        self.assertNotIn("NEW/p0", full)
+        self.assertNotIn("[old/", full)
+        self.assertIn(r"Look up A \| B &lt;/details&gt;", full)
+        self.assertEqual(full.count("</details>"), 1)
+        self.assertLess(full.index("[new/p5]"), full.index("[new/p0]"))
+        self.assertLess(full.index("[new/p0]"), full.index("[new/p3]"))
+
+    def test_weekly_backfill_preserves_rank_and_breaks_ties_by_name(self):
+        current = {
+            "First": [repository(f"owner/{name}") for name in ("e", "d", "c", "b", "a")],
+            "Second": [repository("owner/f") | {"stargazers_count": 600}],
+        }
+        lines = update_readme.weekly_discovery(
+            current, {"2025-12-26": {"owner/previous": 100}}, datetime(2026, 1, 2).date()
+        )
+        preview = lines[:lines.index("<details>")]
+        self.assertEqual(
+            [line.split("]")[0].removeprefix("| [") for line in preview if line.startswith("| [")],
+            [f"owner/{name}" for name in "abcdf"],
+        )
 
     def test_missing_snapshot_reports_actual_interval_and_ages_out(self):
         today = datetime(2026, 1, 12).date()
@@ -2094,6 +2960,7 @@ class GenerateMarkdownTests(unittest.TestCase):
             "Audio & Speech Processing": "audio--speech-processing",
             "Generative Art & Video": "generative-art--video",
             "AI Agents & Frameworks": "ai-agents--frameworks",
+            "RAG & Vector Systems": "rag--vector-systems",
             "MLOps & Data Engineering": "mlops--data-engineering",
             "Datasets & Training Data": "datasets--training-data",
             "Reinforcement Learning": "reinforcement-learning",
