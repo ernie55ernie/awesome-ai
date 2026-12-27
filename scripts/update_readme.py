@@ -192,6 +192,14 @@ AGENT_MODIFIER = (
 AGENT_MODIFIER_TERM = rf"(?:{AGENT_MODIFIER}(?:{AGENT_LIST_SEPARATOR}|\s+))"
 AGENT_REFERENCED_TARGET = rf"{AGENT_MODIFIER_TERM}{{0,5}}?{AGENT_TARGET}\b"
 AGENT_NEXT_TARGET = rf"(?:{AGENT_LIST_SEPARATOR}{AGENT_REFERENCED_TARGET})"
+# The article in "give your team a coding agent" starts the item provided.
+# Without an article, require a clear recipient to distinguish "give developers
+# coding agents" from "give your coding agents context".
+AGENT_GIVEN_TO_USER = re.compile(
+    rf"\bgiv(?:es?|ing)\s+(?:(?!{AGENT_NOUN}\b){AGENT_MODIFIER}\s+){{0,3}}?"
+    rf"(?!{AGENT_NOUN}\b)(?:{AGENT_MODIFIER}\s+an?|you|us|them|everyone|"
+    rf"teams?|developers?|engineers?|users?)\s+(?={AGENT_REFERENCED_TARGET})", re.I
+)
 # Only skip accessory labels. Arbitrary words here would also mask actual
 # capabilities such as "a coding agent calls tools" or "supports IDE plugins".
 AGENT_ACCESSORY_LABEL = (
@@ -734,6 +742,8 @@ def matches_category(category: str, description: str) -> bool:
     if category == "AI Agents & Frameworks":
         description = HTTP_USER_AGENT.sub(".", description)
         description = AGENT_COMPOUND.sub(lambda match: match[0].replace("-", " "), description)
+        # Keep the object for the usual plugin, benchmark and capability checks.
+        description = AGENT_GIVEN_TO_USER.sub("provide ", description)
         # Reduce "build and customize" to "build" before masking accessories.
         # This keeps the shared object available for the plugin check.
         description = AGENT_COORDINATED_ACTION.sub(r"\g<action> ", description)

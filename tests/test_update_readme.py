@@ -2726,6 +2726,12 @@ class DiscoveryTests(unittest.TestCase):
             "Keep your coding agent up to date with the latest web best practices",
             "Keeps your coding agent up-to-date",
             "Give your coding agent new skills",
+            "Give your AI coding agents context",
+            "Give a coding agent access to your files",
+            "An IDE extension that gives developers a coding agent plugin",
+            "Give your team an agent framework plugin",
+            "Give developers coding agent benchmarks",
+            "Give your agent framework new plugins",
             "Stop your coding agent from running unsafe commands",
             "Prevent a coding agent from accessing credentials",
         ):
@@ -2737,6 +2743,15 @@ class DiscoveryTests(unittest.TestCase):
             "A coding agent that keeps your project up to date",
             "Keep running a coding agent in the background",
             "Build and keep your coding agent up to date",
+            "Give your team a coding agent",
+            "Give developers coding agents",
+            "Give your team AI coding agents",
+            "An IDE that gives developers a coding agent",
+            "An IDE extension that gives developers a coding agent",
+            "An SDK giving developers an agent framework",
+            "Give every developer an autonomous coding agent",
+            "Give your team an agent framework with plugins",
+            "Gives you a coding agent that runs in your terminal",
         ):
             with self.subTest(description=description):
                 self.assertTrue(update_readme.matches_category(category, description))
