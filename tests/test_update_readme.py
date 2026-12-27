@@ -447,6 +447,13 @@ class UpdateReadmeTests(unittest.TestCase):
                 self.assertEqual(self.redirects_path.read_bytes(), redirects)
                 self.assertEqual(self.history_path.read_bytes(), history.encode())
 
+    def test_multiline_descriptions_cannot_add_sections_to_the_catalog(self):
+        for separator in ("\n", "\r", "\r\n"):
+            rule = {"category": "Test category", "description": f"Pick{separator}# Heading"}
+            self.curated_path.write_text(json.dumps({"owner/pick": rule}), encoding="utf-8")
+            with self.subTest(separator=separator), self.assertRaisesRegex(ValueError, "one-line"):
+                update_readme.load_curation()
+
     def test_license_evidence_requires_a_file_inside_the_reviewed_repository(self):
         def load_with_url(url):
             rule = {"category": "Test category", "description": "Pick", "license_url": url}

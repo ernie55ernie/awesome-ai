@@ -38,7 +38,7 @@ For each candidate repo, evaluate:
 
 ## Suggest a project or correct a listing
 
-The daily updater regenerates the README. Send corrections in a pull request against the following source files so they survive refreshes.
+See the [contribution guide](CONTRIBUTING.md) for the suggestion form and submission examples. The daily updater regenerates the README. Send corrections in a pull request against the following source files so they survive refreshes.
 
 - Use `URL | Category` in [seed_sources.txt](data/seed_sources.txt) to nominate a project for automatic ranking in an existing category. A URL alone fills the cache. Categorized and reviewed lookups take priority over cache-only metadata.
 - Use [curated.json](data/curated.json) for editorial decisions. Key entries by GitHub `owner/repository`. Give a reviewed project one exact `category` and a short `description` explaining what someone can do with it. An `exclude_from` list blocks an irrelevant match in specific categories.
@@ -68,7 +68,7 @@ For automatic search results and categorized seeds, the following categories req
 | Datasets & Training Data | Publish a dataset or corpus |
 | Ethics, Safety & Alignment | Evaluate model safety, detect prompt injections |
 
-Run `python -m unittest discover -s tests -b` from the repository root after installing `requirements.txt`. Each pull request runs the same offline tests, including checks on curation entries, seed URLs and categories, redirects, the public repository cache and weekly snapshots.
+Run `python -m unittest discover -s tests -b` from the repository root after installing `requirements-dev.txt`. Each pull request runs the same offline tests, including checks on the suggestion form, curation entries, seed URLs and categories, redirects, the public repository cache and weekly snapshots.
 
 Cache keys in [github_repos.json](data/github_repos.json) must be unique regardless of capitalization. Distinct aliases can share a destination. If case variants in a local cache point to different projects, the updater stops before making any GitHub requests.
 

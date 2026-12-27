@@ -2,6 +2,8 @@
 
 Find AI tools, frameworks and datasets [by task](#contents). The catalog updates daily with reviewed picks and GitHub search results.
 
+[Suggest a project or correct a listing](CONTRIBUTING.md)
+
 > Last Updated: 2026-12-27 (UTC)
 
 ## Weekly discovery
@@ -228,6 +230,6 @@ Showing 5 of 28 new or returning projects since 2026-12-20, starting with the fe
 - [off-grid-ai/OGAM](https://github.com/off-grid-ai/OGAM) — The Swiss Army Knife of Offline AI. Chat, see, speak, and generate images on your phone or Mac — GGUF LLMs, vision, Whisper speech-to-text, Stable Diffusion, tool calling, and local-network servers. Runs on your CPU, GPU, or NPU. No account, no API key, zero data leaves your device. `TypeScript` · ⭐ 3,994 · forks 412 · updated 2026-12-27 · license MIT
 
 ---
-[How projects are selected and how to suggest corrections](CURATION_PROMPT.md)
+[How projects are selected](CURATION_PROMPT.md)
 
 Licenses refer to the repositories. Models and datasets may have separate terms.
