@@ -57,8 +57,11 @@ class CatalogInputTests(unittest.TestCase):
         # The loader silently strips nonpublic entries and non-catalog fields.
         self.assertIsInstance(stored, dict)
         cached = update_readme.load_local_data()
+        seen = set()
         for name, record in stored.items():
             with self.subTest(name=name):
+                self.assertNotIn(name.casefold(), seen, "Duplicate repository key ignoring case")
+                seen.add(name.casefold())
                 self.assertTrue(update_readme.is_valid_repo_name(name))
                 self.assertIsInstance(record, dict)
                 self.assertTrue(

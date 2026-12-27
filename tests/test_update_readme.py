@@ -1534,11 +1534,32 @@ class UpdateReadmeTests(unittest.TestCase):
 
     def test_cache_requires_a_canonical_name_but_allows_aliases(self):
         target = repository("new/project")
-        cache = {"old/project": target, "old/..": target}
+        aliases = {"old/project": target, "other/project": target}
+        cache = aliases | {"old/..": target}
         for i, name in enumerate((None, 42, "", "no-owner", "owner/repo/path", "owner/..")):
             cache[f"bad/repo-{i}"] = target | {"full_name": name}
         self.data_path.write_text(json.dumps(cache), encoding="utf-8")
-        self.assertEqual(update_readme.load_local_data(), {"old/project": target})
+        self.assertEqual(update_readme.load_local_data(), aliases)
+
+    def test_conflicting_cache_keys_stop_refresh_before_fetching(self):
+        self.get.return_value = search_response()
+        first = json.dumps(repository("first/project"))
+        second = json.dumps(repository("second/project"))
+        for name in ("old/project", "Old/Project"):
+            entries = [f'"old/project": {first}', f'"{name}": {second}']
+            for index, order in enumerate((entries, entries[::-1])):
+                with self.subTest(name=name, order=index):
+                    self.existing_data = ("{" + ", ".join(order) + "}").encode()
+                    self.data_path.write_bytes(self.existing_data)
+                    self.assertEqual(update_readme.main(), 1)
+                    self.get.assert_not_called()
+                    self.assert_catalog_unchanged()
+
+    def test_malformed_cache_still_falls_back_to_empty(self):
+        for raw in (b'{"incomplete":', b'\xff'):
+            with self.subTest(raw=raw):
+                self.data_path.write_bytes(raw)
+                self.assertEqual(update_readme.load_local_data(), {})
 
     def test_failed_seed_lookup_ignores_unnamed_cached_redirect_target(self):
         self.seed_sources_path.write_text(
@@ -2698,6 +2719,27 @@ class DiscoveryTests(unittest.TestCase):
                     category, candidates, {}, datetime.now(timezone.utc) - timedelta(days=365)
                 )
                 self.assertEqual(selected, [candidates[1]])
+
+    def test_agent_recipients_need_an_independent_capability(self):
+        category = "AI Agents & Frameworks"
+        for description in (
+            "Keep your coding agent up to date with the latest web best practices",
+            "Keeps your coding agent up-to-date",
+            "Give your coding agent new skills",
+            "Stop your coding agent from running unsafe commands",
+            "Prevent a coding agent from accessing credentials",
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(update_readme.matches_category(category, description))
+                combined = description + ". Also provides a coding agent."
+                self.assertTrue(update_readme.matches_category(category, combined))
+        for description in (
+            "A coding agent that keeps your project up to date",
+            "Keep running a coding agent in the background",
+            "Build and keep your coding agent up to date",
+        ):
+            with self.subTest(description=description):
+                self.assertTrue(update_readme.matches_category(category, description))
 
     def test_evaluation_harnesses_are_not_agent_harnesses(self):
         category = "AI Agents & Frameworks"

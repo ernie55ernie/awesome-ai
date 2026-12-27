@@ -153,6 +153,9 @@ AGENT_REFERENCE_VERB = (
     r"|equip(?:s|ping)?|(?:that|which)\s+"
     r"(?:extended|monitored|tracked|enhanced|customi[sz]ed|configured|equipped|evaluated))"
 )
+# A standalone "keep your coding agent up to date" describes the recipient.
+# Unlike "benchmark running an agent", "keep running an agent" is a capability.
+AGENT_RECIPIENT_VERB = r"(?:giv(?:es?|ing)|stop(?:s|ping)?|prevent(?:s|ing)?|keep(?:s|ing)?)"
 AGENT_CONTEXT_PREPOSITION = r"(?:from|on|in|inside|within|against)"
 AGENT_REFERENCE_PREPOSITION = rf"(?:for|{AGENT_CONTEXT_PREPOSITION})"
 AGENT_NOUN = r"(?:multi[- ])?agent(?:ic)?s?"
@@ -169,7 +172,8 @@ AGENT_LIST_SEPARATOR = rf"(?:\s*,\s*(?:{AGENT_CONJUNCTION})?|\s+{AGENT_CONJUNCTI
 # Only verbs can share the target in "build, deploy, and test agents".
 # A separate object in "build dashboards and test agents" ends the list.
 AGENT_SHARED_VERB = (
-    rf"(?:{AGENT_ACTION_VERB}|{AGENT_REFERENCE_VERB}|{AGENT_TEST_VERB}|deploy(?:s|ing)?)"
+    rf"(?:{AGENT_ACTION_VERB}|{AGENT_REFERENCE_VERB}|{AGENT_RECIPIENT_VERB}|"
+    rf"{AGENT_TEST_VERB}|deploy(?:s|ing)?)"
 )
 AGENT_COORDINATED_ACTION = re.compile(
     rf"\b(?P<action>{AGENT_ACTION_VERB})"
@@ -239,10 +243,10 @@ AGENT_ACCESSORY_OWNER = (
 AGENT_ACCESSORY_PREFIX = (
     rf"(?:{AGENT_ACCESSORY_OWNER})?{AGENT_ACCESSORY_NOUN}\s+"
     r"(?:for|with\s+support\s+for|(?:(?:that|which|to)\s+)?"
-    r"(?:support(?:s|ing)?|giv(?:es?|ing)|stop(?:s|ping)?|prevent(?:s|ing)?|keep(?:s|ing)?))"
+    rf"(?:support(?:s|ing)?|{AGENT_RECIPIENT_VERB}))"
 )
 AGENT_ACCESSORY = re.compile(
-    rf"(?:\b{AGENT_ACCESSORY_PREFIX}|{AGENT_INDIRECT_ACTION})\s+"
+    rf"(?:\b{AGENT_ACCESSORY_PREFIX}|\b{AGENT_RECIPIENT_VERB}|{AGENT_INDIRECT_ACTION})\s+"
     rf"{AGENT_REFERENCED_TARGET}{AGENT_NEXT_TARGET}*|"
     rf"\b{AGENT_ACCESSORY_OWNER}(?:tools?|{AGENT_ACCESSORY_NOUN}|{AGENT_EVALUATION_NOUN})\b", re.I
 )
@@ -572,8 +576,8 @@ def load_local_data() -> dict[str, Any]:
     if DATA_PATH.exists():
         with open(DATA_PATH, "r", encoding="utf-8") as f:
             try:
-                data = json.load(f)
-            except Exception:
+                data = json.load(f, object_pairs_hook=unique_json_fields)
+            except (json.JSONDecodeError, UnicodeDecodeError):
                 return {}
         if isinstance(data, dict):
             # Redirects can reuse a cached record after a failed seed lookup.
@@ -1130,6 +1134,10 @@ def load_seed_candidates(
     for name, repo in local_data.items():
         key = name.casefold()
         target = repo.get("full_name", name).casefold()
+        # Older caches may repeat the same destination under different casing.
+        # A failed seed lookup must never pick a destination by JSON order.
+        if key in cached_targets and cached_targets[key] != target:
+            raise ValueError(f"Conflicting repository destinations in {DATA_PATH}")
         cached_targets[key] = target
         # Prefer a canonical record over an older copy stored under an alias.
         if key == target or target not in cached_records:
