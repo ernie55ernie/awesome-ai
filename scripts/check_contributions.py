@@ -154,12 +154,13 @@ def render_preview(
         entry.pop("comparison", None)
         categories[rule["category"]].append(entry)
 
-    # The weekly section and its subheadings depend on the last refresh.
-    # Reuse that section so fragment links see exactly the published headings.
-    lines = published.splitlines()
+    # Preserve weekly anchors. Old rows can link to comparisons removed by this PR.
     weekly = []
-    if "## Weekly discovery" in lines:
-        weekly = lines[lines.index("## Weekly discovery"):lines.index("## Contents")]
+    for line in published.splitlines():
+        if line == "## Contents":
+            break
+        if line == "## Weekly discovery" or (weekly and line.startswith("### ")):
+            weekly.extend([line, ""])
     return update_readme.generate_markdown(categories, weekly=weekly)
 
 

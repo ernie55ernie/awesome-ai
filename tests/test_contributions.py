@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -139,15 +139,37 @@ class ContributionTests(unittest.TestCase):
             self.assertIn(f"## {category}\n", preview)
 
     def test_preview_preserves_only_the_published_weekly_headings(self):
-        weekly = ["## Weekly discovery", "", "### Biggest star gains", "", "Two projects.", ""]
-        published = update_readme.generate_markdown({}, weekly=weekly)
+        headings = ["## Weekly discovery", "", "### Biggest star gains", ""]
+        published = update_readme.generate_markdown({}, weekly=[*headings, "Two projects.", ""])
         description = "See [this week’s gains](#biggest-star-gains)."
         reviewed = {"example/project": {"category": "Computer Vision", "description": description}}
         preview = checks.render_preview(checks.Submissions(set(), reviewed), published)
         self.assertIn(description, preview)
-        self.assertIn("\n".join([*weekly, "## Contents"]), preview)
+        self.assertIn("\n".join([*headings, "## Contents"]), preview)
         self.assertNotIn("### New to the list", preview)
         self.assertEqual(preview.count("## Weekly discovery"), 1)
+
+    @patch("scripts.update_readme.load_local_data")
+    def test_preview_drops_weekly_links_to_a_removed_comparison(self, cache):
+        rules = vector_reviews()
+        rules["org/alpha"]["description"] = "Search documents."
+        category = "RAG & Vector Systems"
+        cache.return_value = {name: public_repo(name) for name in rules}
+        entries = [cache.return_value[name] | rule for name, rule in rules.items()]
+        history = {"2026-01-01": {"org/alpha": 499}}
+        weekly = update_readme.weekly_discovery({category: entries}, history, date(2026, 1, 8))
+        published = update_readme.generate_markdown({category: entries}, weekly=weekly)
+        self.assertIn("### Vector databases", published)
+        self.assertIn("#vector-databases", "\n".join(weekly))
+
+        del rules["org/beta"]["comparison"]
+        rules["org/beta"]["description"] = "See [new entries](#new-to-the-list)."
+        preview = checks.render_preview(checks.Submissions(set(), rules), published)
+        self.assertIn("### Biggest star gains", preview)
+        self.assertIn("### New to the list", preview)
+        self.assertIn(rules["org/beta"]["description"], preview)
+        self.assertNotIn("### Vector databases", preview)
+        self.assertNotIn("#vector-databases", preview)
 
     @patch("scripts.update_readme.load_local_data")
     def test_preview_regenerates_comparisons_without_copying_stale_rows(self, cache):

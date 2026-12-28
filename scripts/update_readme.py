@@ -721,7 +721,8 @@ def validate_discovery_fields(name: str, rule: dict[str, Any]) -> None:
             not isinstance(value, str) or not 1 <= len(value) <= limit
             or value != value.strip() or not re.fullmatch(r"""[\w .,+/'‘’"“”()?!%&:;=…–—-]+""", value)
             or not any(char.isalnum() for char in value)
-            or re.search(r"\bwww\.|://", value, re.I)
+            # GFM can start an autolink after an underscore, even inside a word.
+            or re.search(r"(?:\b|_)www\.|://", value, re.I)
         ):
             raise ValueError(f"Expected short plain text for comparison.{field} in {name}")
 

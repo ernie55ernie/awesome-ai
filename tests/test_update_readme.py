@@ -472,6 +472,9 @@ class UpdateReadmeTests(unittest.TestCase):
                 row | {"first_test": "Read A | B"}, row | {"use_case": "Test\n# Heading"},
                 row | {"first_test": "See https://example.com"},
                 row | {"first_test": "See WWW.example.com"},
+                row | {"first_test": "Filter by source_www.example.com and repeat the query."},
+                row | {"use_case": "Index source_WwW.example.com"},
+                row | {"name": "_www.example.com"},
                 row | {"first_test": "Read [this](docs.md)"},
                 row | {"first_test": "Read <em>this</em>"},
                 row | {"first_test": "Try\tthis."},
@@ -493,7 +496,7 @@ class UpdateReadmeTests(unittest.TestCase):
                 "first_test": "Test two settings: local and remote.",
             },
             {
-                "name": "_Demo_ &copy;", "use_case": "Compare “A” and “B” using &vert;.",
+                "name": "_Demo_ &copy;", "use_case": "Split source_id into “A” and “B” using &vert;.",
                 "first_test": "Repeat the test — compare time to first token.",
             },
         ]
@@ -510,7 +513,7 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertIn("<td>Compare CPU &amp; GPU memory use.</td>", table)
         self.assertIn("<td>Test two settings: local and remote.</td>", table)
         self.assertIn(">_Demo_ &amp;copy;</a>", table)
-        self.assertIn("<td>Compare “A” and “B” using &amp;vert;.</td>", table)
+        self.assertIn("<td>Split source_id into “A” and “B” using &amp;vert;.</td>", table)
         self.assertIn("<td>Repeat the test — compare time to first token.</td>", table)
 
     def test_comparisons_follow_ranked_eligible_entries_across_refreshes(self):
