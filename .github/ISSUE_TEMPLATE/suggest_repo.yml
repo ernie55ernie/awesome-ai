@@ -1,0 +1,66 @@
+name: Suggest a repository
+description: Nominate a public GitHub project for the Awesome AI catalog.
+title: "[Suggestion] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read the [contribution guide](https://github.com/ernie55ernie/awesome-ai/blob/main/CONTRIBUTING.md) before submitting. If the project needs an exception, open a pull request with supporting evidence.
+
+  - type: input
+    id: repository
+    attributes:
+      label: Repository URL
+      description: Paste the full GitHub URL of the repository’s home page.
+      placeholder: https://github.com/owner/repository
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Proposed category
+      description: Choose the category that best fits the project’s main use.
+      options:
+        - Large Language Models (LLMs)
+        - Computer Vision
+        - Audio & Speech Processing
+        - Generative Art & Video
+        - AI Agents & Frameworks
+        - RAG & Vector Systems
+        - MLOps & Data Engineering
+        - Datasets & Training Data
+        - Reinforcement Learning
+        - Machine Learning Frameworks
+        - Ethics, Safety & Alignment
+        - Edge AI & Quantization
+    validations:
+      required: true
+
+  - type: input
+    id: description
+    attributes:
+      label: One-line description
+      description: In one sentence, describe a task someone can complete with the project.
+      placeholder: Transcribe audio files locally and export timestamped subtitles.
+    validations:
+      required: true
+
+  - type: input
+    id: license
+    attributes:
+      label: License
+      description: Give the repository’s license identifier and link to its license file.
+      placeholder: Apache-2.0 (link to LICENSE)
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked the catalog, open issues and pull requests for this project.
+          required: true
+        - label: The repository is public and unarchived, has at least 100 stars and received a push in the past 365 days.
+          required: true

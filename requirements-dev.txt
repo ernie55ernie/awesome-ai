@@ -1,0 +1,3 @@
+-r requirements.txt
+cmarkgfm==2025.10.22
+PyYAML==6.0.3

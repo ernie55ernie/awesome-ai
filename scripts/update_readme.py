@@ -716,6 +716,8 @@ def load_curation() -> dict[str, dict[str, Any]]:
                 or not rule["description"].strip()
             ):
                 raise ValueError(f"Expected a category and description for {name}")
+            if "\n" in rule["description"] or "\r" in rule["description"]:
+                raise ValueError(f"Expected a one-line description for {name}")
             if "license_url" in rule and not is_license_url(name, rule["license_url"]):
                 raise ValueError(f"Expected a link to the license in {name}")
         rules[key] = rule
@@ -974,6 +976,8 @@ def generate_markdown(
         "Find AI tools, frameworks and datasets [by task](#contents). The catalog updates daily with "
         "reviewed picks and GitHub search results.",
         "",
+        "[Suggest a project or correct a listing](CONTRIBUTING.md)",
+        "",
         f"> Last Updated: {today} (UTC)",
         "",
         *(weekly or []),
@@ -1014,7 +1018,7 @@ def generate_markdown(
         md.append("")
         
     md.append("---")
-    md.append("[How projects are selected and how to suggest corrections](CURATION_PROMPT.md)")
+    md.append("[How projects are selected](CURATION_PROMPT.md)")
     md.append("")
     md.append("Licenses refer to the repositories. Models and datasets may have separate terms.")
     

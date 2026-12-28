@@ -1,0 +1,56 @@
+# Contributing to Awesome AI
+
+[Suggest a project](https://github.com/ernie55ernie/awesome-ai/issues/new?template=suggest_repo.yml) without editing any files. Share the GitHub URL, a [catalog category](README.md#contents), a sentence about what someone can do with the project, and a link to its license.
+
+Before submitting, check the catalog, open issues and pull requests for duplicates. If you prefer to open a pull request, choose the change below that fits your suggestion.
+
+## Check eligibility
+
+Look for useful AI research or engineering projects with clear documentation and reproducible examples. The catalog requires a public, unarchived GitHub repository with at least 100 stars and a push in the past 365 days. Automatic entries need a license GitHub identifies with a valid SPDX ID. See [reviewed exceptions](CURATION_PROMPT.md#reviewed-exceptions) for custom licenses and notable inactive projects.
+
+Skip basic tutorials, toy projects and thin API wrappers. Suggest a fork only if it is substantially better maintained than the original. Check the [selection criteria](CURATION_PROMPT.md) for details on category fit.
+
+## Nominate a project for automatic ranking
+
+Add one line to [data/seed_sources.txt](data/seed_sources.txt). Use the public repository URL without a `.git` suffix. Copy the category name exactly, as in this existing entry.
+
+```text
+https://github.com/open-mmlab/mmdetection | Computer Vision
+```
+
+A URL alone only fills the cache. Each category has ten slots. Eligible reviewed projects rank first, followed by automatic candidates. A nomination puts a project in consideration for the next daily refresh.
+
+## Correct a listing or propose a reviewed entry
+
+Edit [data/curated.json](data/curated.json). Use the current GitHub `owner/repository` name as the key. A redirect from an old name stops the daily refresh for reviewed projects. These two existing entries show the options.
+
+```json
+{
+  "ollama/ollama": {
+    "category": "Large Language Models (LLMs)",
+    "description": "Download and run local language models from the command line or call them through a local HTTP API."
+  },
+  "Huanshere/VideoLingo": {
+    "exclude_from": ["Ethics, Safety & Alignment"]
+  }
+}
+```
+
+Use `category` and a one-line `description` together for a reviewed listing. Use `exclude_from` alone to block specific mismatches. For example, VideoLingo aligns subtitles, so it should stay out of the AI safety category.
+
+## Validate your pull request
+
+From the repository root, use Python 3.10 to run the same offline tests as CI. No GitHub token is needed.
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m unittest discover -s tests -b
+```
+
+Explain your change in the pull request and link to supporting documentation. Leave `README.md`, `data/github_repos.json`, `data/seed_redirects.json`, and `data/weekly_history.json` to the daily updater. CI rejects README edits unless the same pull request also changes [the generator](scripts/update_readme.py).
+
+CI checks the published README and a temporary preview of every reviewed entry, including those outside the top ten.
+
+- Relative links in descriptions must resolve from the repository root. CI checks new public HTTP and HTTPS links, including heading anchors. It skips existing external links so an unrelated outage won’t block a submission.
+- CI verifies new repositories through the GitHub API. Seeds can follow a rename. Reviewed entries need the current name.
+- For a custom license, link directly to the file in the reviewed repository. Directory links and redirects fail validation.
