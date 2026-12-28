@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import requests
+from cmarkgfm import github_flavored_markdown_to_html
 
 from scripts import update_readme
 
@@ -470,6 +471,10 @@ class UpdateReadmeTests(unittest.TestCase):
                 row | {"use_case": "a" * 91}, row | {"first_test": "a" * 141},
                 row | {"first_test": "Read A | B"}, row | {"use_case": "Test\n# Heading"},
                 row | {"first_test": "See https://example.com"},
+                row | {"first_test": "See WWW.example.com"},
+                row | {"first_test": "Read [this](docs.md)"},
+                row | {"first_test": "Read <em>this</em>"},
+                row | {"first_test": "Try\tthis."},
             )
         ] + [{"category": "Test category", "comparison": row}]
         with patch.dict(update_readme.CATEGORIES, {category: ["query"]}):
@@ -479,6 +484,34 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertEqual(update_readme.main(), 1)
                     self.get.assert_not_called()
                     self.assert_catalog_unchanged()
+
+    def test_comparison_punctuation_renders_as_literal_cell_text(self):
+        category = "Large Language Models (LLMs)"
+        rows = [
+            {
+                "name": "CPU & GPU", "use_case": "Compare CPU & GPU memory use.",
+                "first_test": "Test two settings: local and remote.",
+            },
+            {
+                "name": "_Demo_ &copy;", "use_case": "Compare “A” and “B” using &vert;.",
+                "first_test": "Repeat the test — compare time to first token.",
+            },
+        ]
+        entries = []
+        for i, row in enumerate(rows):
+            rule = {"category": category, "comparison": row}
+            name = f"org/tool{i}"
+            update_readme.validate_discovery_fields(name, rule)
+            entries.append(repository(name) | rule)
+        markdown = "\n".join(update_readme.tool_comparisons({category: entries}))
+        table = github_flavored_markdown_to_html(markdown).split("<table>")[1].split("</table>")[0]
+        self.assertEqual(table.count("<td>"), 6)
+        self.assertEqual(table.count("<a href="), 2)
+        self.assertIn("<td>Compare CPU &amp; GPU memory use.</td>", table)
+        self.assertIn("<td>Test two settings: local and remote.</td>", table)
+        self.assertIn(">_Demo_ &amp;copy;</a>", table)
+        self.assertIn("<td>Compare “A” and “B” using &amp;vert;.</td>", table)
+        self.assertIn("<td>Repeat the test — compare time to first token.</td>", table)
 
     def test_comparisons_follow_ranked_eligible_entries_across_refreshes(self):
         category = "Large Language Models (LLMs)"

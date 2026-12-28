@@ -91,7 +91,7 @@ The updater checks visibility across all seed lookups before reporting a reviewe
 Reviewed entries in [curated.json](data/curated.json) can include two optional fields. Neither field affects eligibility, ranking or weekly star counts.
 
 - `tags` lists one to four distinct labels for tasks, capabilities or deployment contexts. Reuse existing labels such as `Local`, `Inference`, `GPU` and `Vector search`. Use up to 24 characters per tag, with letters and digits separated by single spaces or hyphens. CI treats `GPU` and `gpu` as duplicates. A tag such as `Production` describes a use case and carries no guarantee of reliability.
-- `comparison` adds a row with three plain-text fields. Use `name` for the display name (32 characters), `use_case` for a goal (90 characters) and `first_test` for a repeatable experiment (140 characters). These are maximum lengths. The generator links the name to the repository. Keep Markdown, URLs and benchmark claims out of the cells.
+- `comparison` adds a row with three plain-text fields. Use `name` for the display name (32 characters), `use_case` for a goal (90 characters) and `first_test` for a repeatable experiment (140 characters). These are maximum lengths. The generator links the name to the repository. Ordinary punctuation such as ampersands, colons and dashes is welcome. Keep Markdown, URLs, vertical bars, line breaks and benchmark claims out of the cells.
 
 | Comparison | Eligible category | What to compare |
 | --- | --- | --- |

@@ -1,5 +1,6 @@
 import json
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -8,6 +9,25 @@ import yaml
 from scripts import check_contributions as checks
 from scripts import check_description_links as links
 from scripts import update_readme
+
+
+def public_repo(name, stars=500):
+    return {
+        "full_name": name, "name": name.split("/")[-1], "html_url": f"https://github.com/{name}",
+        "stargazers_count": stars, "pushed_at": datetime.now(timezone.utc).isoformat(),
+        "archived": False, "license": {"spdx_id": "MIT"}, "private": False, "visibility": "public",
+    }
+
+
+def vector_reviews():
+    return {
+        f"org/{tool}": {
+            "category": "RAG & Vector Systems",
+            "description": f"Try {tool} [here](#vector-databases).",
+            "comparison": {"name": tool, "use_case": f"Use {tool}", "first_test": "Run it."},
+        }
+        for tool in ("alpha", "beta")
+    }
 
 
 class ContributionTests(unittest.TestCase):
@@ -129,7 +149,8 @@ class ContributionTests(unittest.TestCase):
         self.assertNotIn("### New to the list", preview)
         self.assertEqual(preview.count("## Weekly discovery"), 1)
 
-    def test_preview_regenerates_comparisons_without_copying_stale_rows(self):
+    @patch("scripts.update_readme.load_local_data")
+    def test_preview_regenerates_comparisons_without_copying_stale_rows(self, cache):
         reviewed = {}
         for category in update_readme.COMPARISON_TITLES:
             for name in ("alpha", "beta"):
@@ -140,6 +161,7 @@ class ContributionTests(unittest.TestCase):
                     },
                 }
         submissions = checks.Submissions.parse("", json.dumps(reviewed))
+        cache.return_value = {name: public_repo(name) for name in reviewed}
         published = checks.render_preview(submissions, "## Weekly discovery\n\n## Contents\n")
         for rule in submissions.reviewed.values():
             rule["comparison"]["use_case"] = "New goal"
@@ -152,6 +174,61 @@ class ContributionTests(unittest.TestCase):
         self.assertEqual(preview.count("```mermaid"), 1)
         self.assertEqual(preview.count("## Weekly discovery"), 1)
         self.assertIn("[Weekly discovery](#weekly-discovery)", preview)
+
+    @patch("scripts.update_readme.CATEGORY_LIMIT", 2)
+    @patch("scripts.update_readme.load_local_data")
+    def test_preview_ranks_all_reviews_but_checks_even_unranked_descriptions(self, cache):
+        rules = vector_reviews()
+        rules["org/other"] = {
+            "category": "RAG & Vector Systems", "description": "Retrieve documents.",
+        }
+        submissions = checks.Submissions.parse("", json.dumps(rules))
+        cache.return_value = {
+            "Org/Alpha": public_repo("Org/Alpha", 500),
+            "Org/Beta": public_repo("Org/Beta", 600),
+            "Org/Other": public_repo("Org/Other", 700),
+        }
+        preview = checks.render_preview(submissions, "")
+        self.assertNotIn("### Vector databases", preview)
+        self.assertNotIn("#compare-tools", preview)
+        for rule in rules.values():
+            self.assertEqual(preview.count(rule["description"]), 1)
+
+        cache.return_value["Org/Other"]["archived"] = True
+        published = checks.render_preview(submissions, "")
+        self.assertIn("### Vector databases", published)
+        self.assertLess(published.index("| Use beta |"), published.index("| Use alpha |"))
+
+    @patch("scripts.update_readme.load_local_data")
+    @patch("scripts.update_readme.github_get")
+    def test_preview_reuses_new_review_lookup_over_missing_or_stale_data(self, get, cache):
+        rules = vector_reviews()
+        before = checks.Submissions(set(), {"org/alpha": rules["org/alpha"]})
+        submissions = checks.Submissions(set(), rules)
+        get.return_value = public_repo("Org/Beta", 400)
+        verified = checks.check_additions(before, submissions)
+        for extra in ({}, {"Org/Beta": public_repo("Org/Beta") | {"archived": True}}):
+            with self.subTest(extra=extra):
+                cache.return_value = {"Org/Alpha": public_repo("Org/Alpha")} | extra
+                self.assertNotIn("### Vector databases", checks.render_preview(submissions, ""))
+                refreshed = checks.render_preview(submissions, "", verified)
+                self.assertLess(refreshed.index("| Use alpha |"), refreshed.index("| Use beta |"))
+        get.assert_called_once_with("/repos/org/beta")
+
+    @patch("scripts.update_readme.load_seed_redirects", return_value={"old/tool": "org/beta"})
+    @patch("scripts.update_readme.load_local_data")
+    def test_preview_applies_exclusions_only_through_active_redirects(self, cache, _redirects):
+        rules = vector_reviews()
+        cache.return_value = {name: public_repo(name) for name in rules}
+        rules["old/tool"] = {"exclude_from": ["RAG & Vector Systems"]}
+        submissions = checks.Submissions.parse("https://github.com/old/tool", json.dumps(rules))
+        preview = checks.render_preview(submissions, "")
+        self.assertIn(rules["org/beta"]["description"], preview)
+        self.assertNotIn("### Vector databases", preview)
+        direct = {"old/tool": public_repo("Old/Tool")}
+        self.assertIn("### Vector databases", checks.render_preview(submissions, "", direct))
+        submissions.seeds.clear()
+        self.assertIn("### Vector databases", checks.render_preview(submissions, ""))
 
     @patch("scripts.check_description_links.subprocess.run")
     def test_extracts_only_reviewed_description_links_from_rendered_html(self, run):

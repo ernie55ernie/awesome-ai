@@ -57,7 +57,7 @@ python -m unittest discover -s tests -b
 
 Explain your change in the pull request and link to supporting documentation. Leave `README.md`, `data/github_repos.json`, `data/seed_redirects.json`, and `data/weekly_history.json` to the daily updater. CI rejects README edits unless the same pull request also changes [the generator](scripts/update_readme.py).
 
-CI checks the published README and a temporary preview of every reviewed entry, including those outside the top ten.
+CI checks the published README and a temporary preview of every reviewed description, including those outside the top ten. The preview builds comparison tables from the top ten eligible entries in each category using the latest saved public data and GitHub checks for new submissions. Rankings can change at the next daily refresh.
 
 - Relative links in descriptions must resolve from the repository root. CI checks new public HTTP and HTTPS links, including heading anchors. It skips existing external links so an unrelated outage won’t block a submission.
 - CI verifies new repositories through the GitHub API. Seeds can follow a rename. Reviewed entries need the current name.

@@ -719,9 +719,9 @@ def validate_discovery_fields(name: str, rule: dict[str, Any]) -> None:
         value = row[field]
         if (
             not isinstance(value, str) or not 1 <= len(value) <= limit
-            or value != value.strip() or not re.fullmatch(r"[\w .,+/'’()?!%-]+", value)
+            or value != value.strip() or not re.fullmatch(r"""[\w .,+/'‘’"“”()?!%&:;=…–—-]+""", value)
             or not any(char.isalnum() for char in value)
-            or re.search(r"\bwww\.", value, re.I)
+            or re.search(r"\bwww\.|://", value, re.I)
         ):
             raise ValueError(f"Expected short plain text for comparison.{field} in {name}")
 
@@ -1012,8 +1012,11 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
         for repo in categories.get(category, []):
             if "comparison" not in repo:
                 continue
-            # Literal underscores in project names can otherwise create emphasis.
-            row = {key: value.replace("_", r"\_") for key, value in repo["comparison"].items()}
+            # Preserve literal text even for entity names and emphasis delimiters.
+            row = {
+                key: value.replace("&", "&amp;").replace("_", r"\_")
+                for key, value in repo["comparison"].items()
+            }
             tool = f"[{row['name']}]({repo['html_url']})"
             rows.append(f"| {row['use_case']} | {tool} | {row['first_test']} |")
         if len(rows) < 2:
