@@ -32,7 +32,12 @@ jobs:
         with:
           token: ''
           args: --offline --include-fragments --no-progress '*.md' .github/PULL_REQUEST_TEMPLATE.md
+      - name: Check new external links in reviewed descriptions
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python scripts/check_description_links.py "$BASE_SHA"
       - name: Lint the published catalog and curated preview
         run: |
-          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund awesome-lint@2.3.0
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund awesome-lint@2.3.0 remark-lint-no-repeat-punctuation@0.1.4
+          node --test tests/test_lint_readme.mjs
           node scripts/lint_readme.mjs curated-preview.md

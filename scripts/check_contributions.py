@@ -19,11 +19,11 @@ GENERATOR = "scripts/update_readme.py"
 
 
 def check_readme_source(changed: set[str]) -> None:
-    if "README.md" in changed and not changed.intersection({SEEDS, CURATION, GENERATOR}):
+    if "README.md" in changed and GENERATOR not in changed:
         raise SystemExit(
-            "The daily refresh will overwrite README.md edits. "
-            f"Nominate a project in {SEEDS}, correct a listing in {CURATION}, "
-            f"or change the layout in {GENERATOR}. See CONTRIBUTING.md."
+            "The daily refresh will overwrite manual README.md edits. "
+            f"Revert them and nominate projects in {SEEDS} or correct listings in {CURATION}. "
+            f"README layout changes must also update {GENERATOR}. See CONTRIBUTING.md."
         )
 
 

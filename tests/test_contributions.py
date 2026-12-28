@@ -5,20 +5,22 @@ from unittest.mock import patch
 import yaml
 
 from scripts import check_contributions as checks
+from scripts import check_description_links as links
 from scripts import update_readme
 
 
 class ContributionTests(unittest.TestCase):
-    def test_generated_readme_requires_a_catalog_or_layout_change(self):
-        for unrelated in (set(), {"CONTRIBUTING.md"}, {"data/github_repos.json"}):
-            with self.subTest(unrelated=unrelated), self.assertRaisesRegex(
-                SystemExit, "data/seed_sources.txt"
-            ):
-                checks.check_readme_source({"README.md"} | unrelated)
-
-        for source in ("data/curated.json", "data/seed_sources.txt", "scripts/update_readme.py"):
-            checks.check_readme_source({"README.md", source})
-        checks.check_readme_source({"CONTRIBUTING.md"})
+    def test_readme_edits_require_a_generator_change_even_with_catalog_edits(self):
+        for companions in (
+            set(), {"CONTRIBUTING.md"}, {"data/github_repos.json"},
+            {"data/seed_sources.txt"}, {"data/curated.json"},
+            {"data/seed_sources.txt", "data/curated.json"},
+        ):
+            with self.subTest(companions=companions):
+                checks.check_readme_source(companions)
+                with self.assertRaisesRegex(SystemExit, "scripts/update_readme.py"):
+                    checks.check_readme_source({"README.md"} | companions)
+                checks.check_readme_source({"README.md", "scripts/update_readme.py"} | companions)
 
     def test_parse_submissions_separates_seeds_from_reviews(self):
         seeds = """
@@ -112,6 +114,38 @@ class ContributionTests(unittest.TestCase):
         self.assertEqual(preview.count(description), len(reviewed))
         for category in update_readme.CATEGORIES:
             self.assertIn(f"## {category}\n", preview)
+
+    @patch("scripts.check_description_links.subprocess.run")
+    def test_extracts_only_reviewed_descriptions_as_markdown(self, run):
+        run.return_value.stdout = "https://github.com/example/project\n"
+        curated = """{
+          "example/project": {
+            "category": "Computer Vision",
+            "description": "Follow [the guide](https://github.com/example/project).",
+            "license_url": "https://github.com/example/project/blob/main/LICENSE"
+          },
+          "example/other": {"exclude_from": ["Computer Vision"]}
+        }"""
+        self.assertEqual(links.description_urls(curated), {"https://github.com/example/project"})
+        self.assertIn("--dump", run.call_args.args[0])
+        self.assertIn("[the guide]", run.call_args.kwargs["input"])
+        self.assertNotIn("LICENSE", run.call_args.kwargs["input"])
+
+    @patch("scripts.check_description_links.subprocess.run")
+    @patch("scripts.check_description_links.description_urls")
+    def test_checks_only_new_description_urls_and_reports_failures(self, extract, run):
+        existing = "https://github.com/ollama/ollama"
+        missing = existing + "/blob/main/docs/quickstart.md."
+        extract.side_effect = [{existing}, {existing}, {existing, missing}, {existing}]
+        links.check_new_links("old", "edited")
+        run.assert_not_called()
+
+        run.return_value.returncode = 2
+        with self.assertRaisesRegex(SystemExit, "data/curated.json"):
+            links.check_new_links("old", "new")
+        run.assert_called_once()
+        self.assertIn("--exclude-all-private", run.call_args.args[0])
+        self.assertEqual(run.call_args.kwargs["input"], f"- [link](<{missing}>)")
 
     def test_suggestion_form_matches_catalog_and_pull_request(self):
         form = Path(".github/ISSUE_TEMPLATE/suggest_repo.yml")

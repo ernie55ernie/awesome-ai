@@ -47,8 +47,10 @@ python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -b
 ```
 
-Explain your change in the pull request and link to supporting documentation. Leave `README.md`, `data/github_repos.json`, `data/seed_redirects.json`, and `data/weekly_history.json` to the daily updater. For layout changes, edit [the README generator](scripts/update_readme.py).
+Explain your change in the pull request and link to supporting documentation. Leave `README.md`, `data/github_repos.json`, `data/seed_redirects.json`, and `data/weekly_history.json` to the daily updater. CI rejects README edits unless the same pull request also changes [the generator](scripts/update_readme.py).
 
-CI flags edits to the generated README without a source change. It checks the published README and a temporary preview of every reviewed entry, including those outside the top ten. Relative links in descriptions must resolve from the root of this repository.
+CI checks the published README and a temporary preview of every reviewed entry, including those outside the top ten.
 
-CI verifies new repositories through the GitHub API. Seeds can follow a rename. Reviewed entries need the current name. For a custom license, link directly to the file in the reviewed repository. Directory links and redirects fail validation.
+- Relative links in descriptions must resolve from the repository root. CI checks new public HTTP and HTTPS links online and skips existing external links so an unrelated outage won’t block a submission.
+- CI verifies new repositories through the GitHub API. Seeds can follow a rename. Reviewed entries need the current name.
+- For a custom license, link directly to the file in the reviewed repository. Directory links and redirects fail validation.
