@@ -31,27 +31,31 @@ def check_readme_source(changed: set[str]) -> None:
 
 @dataclass
 class Submissions:
-    seeds: set[str]
+    sources: list[tuple[str, str]]
     reviewed: dict[str, dict[str, Any]]
     exclusions: dict[str, dict[str, Any]] = field(default_factory=dict)
 
+    @property
+    def seeds(self) -> set[str]:
+        return {name for name, _ in self.sources}
+
     @classmethod
     def parse(cls, seeds: str, curation: str) -> "Submissions":
-        names = set()
+        sources = []
         for line in seeds.splitlines():
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
-            url = line.partition("|")[0].strip().removesuffix("/")
-            match = update_readme.GITHUB_REPO_RE.fullmatch(url)
+            url, _, category = line.partition("|")
+            match = update_readme.GITHUB_REPO_RE.fullmatch(url.strip().removesuffix("/"))
             if not match:
                 raise SystemExit(f"Expected a GitHub repository URL in {SEEDS}.")
-            names.add("/".join(match.groups()).casefold())
+            sources.append(("/".join(match.groups()).casefold(), category.strip()))
 
         reviewed, exclusions = {}, {}
         for name, rule in json.loads(curation).items():
             target = reviewed if "category" in rule else exclusions
             target[name.casefold()] = rule
-        return cls(names, reviewed, exclusions)
+        return cls(sources, reviewed, exclusions)
 
 
 def check_repository(name: str, *, reviewed: bool) -> dict[str, Any]:
@@ -110,13 +114,21 @@ def rank_reviews(
 ) -> dict[str, list[dict[str, Any]]]:
     """Estimate the next ranking from the latest public snapshot and new lookups."""
     records = {name.casefold(): repo for name, repo in update_readme.load_local_data().items()}
-    cached = {
-        name: repo["full_name"].casefold() for name, repo in records.items()
-        if name != repo["full_name"].casefold()
-    } | update_readme.load_seed_redirects()
+    targets = {name: repo["full_name"].casefold() for name, repo in records.items()}
+    cached_names = targets.keys() | set(targets.values())
+    cached = {name: target for name, target in targets.items() if name != target}
+    cached.update(update_readme.load_seed_redirects())
+
+    # Match load_seed_candidates in source order. An earlier lookup can fill the
+    # cache for a later URL-only seed. Categorized and reviewed lookups still run.
+    reviews = [(name, rule["category"]) for name, rule in submissions.reviewed.items()]
     fresh = {}
-    for name, repo in verified.items():
+    for name, category in submissions.sources + reviews:
+        if name not in verified or (not category and name in cached_names):
+            continue
+        repo = verified[name]
         target = repo["full_name"].casefold()
+        cached_names.update((name, target))
         if name == target:
             cached.pop(name, None)
             records[name] = repo
