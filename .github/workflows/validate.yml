@@ -26,16 +26,24 @@ jobs:
       - name: Check new submissions and render all reviewed entries for validation
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/check_contributions.py HEAD^1 --preview curated-preview.md
-      - name: Check local links and anchors in the docs and curated preview
+        run: |
+          # Give the preview the published filename and only tracked link targets.
+          git ls-files -z -- ':!README.md' | git checkout-index -z --stdin --prefix="$RUNNER_TEMP/preview/"
+          python scripts/check_contributions.py HEAD^1 --preview "$RUNNER_TEMP/preview/README.md"
+      - name: Check local links and anchors in the published catalog and docs
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           token: ''
-          args: --offline --include-fragments --no-progress '*.md' .github/PULL_REQUEST_TEMPLATE.md
+          args: >-
+            --offline --include-fragments --no-progress --root-dir "${{ github.workspace }}"
+            '*.md' .github/PULL_REQUEST_TEMPLATE.md
+      - name: Check local links and anchors in all reviewed entries
+        working-directory: ${{ runner.temp }}/preview
+        run: lychee --offline --include-fragments --no-progress --root-dir "$PWD" README.md
       - name: Check new external links in reviewed descriptions
         run: python scripts/check_description_links.py HEAD^1
       - name: Lint the published catalog and curated preview
         run: |
           npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund awesome-lint@2.3.0 remark-lint-no-repeat-punctuation@0.1.4
           node --test tests/test_lint_readme.mjs
-          node scripts/lint_readme.mjs curated-preview.md
+          node scripts/lint_readme.mjs "$RUNNER_TEMP/preview/README.md"

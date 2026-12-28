@@ -99,7 +99,7 @@ def check_additions(before: Submissions, after: Submissions) -> None:
             check_license(name, url)
 
 
-def render_preview(submissions: Submissions) -> str:
+def render_preview(submissions: Submissions, published: str) -> str:
     """Exercise all proposed descriptions, even when outside the current top ten."""
     categories = {category: [] for category in update_readme.CATEGORIES}
     for name, rule in submissions.reviewed.items():
@@ -108,7 +108,14 @@ def render_preview(submissions: Submissions) -> str:
             "full_name": name,
             "html_url": f"https://github.com/{name}",
         })
-    return update_readme.generate_markdown(categories)
+
+    # The weekly section and its subheadings depend on the last refresh.
+    # Reuse that section so fragment links see exactly the published headings.
+    lines = published.splitlines()
+    weekly = []
+    if "## Weekly discovery" in lines:
+        weekly = lines[lines.index("## Weekly discovery"):lines.index("## Contents")]
+    return update_readme.generate_markdown(categories, weekly=weekly)
 
 
 def main() -> None:
@@ -132,8 +139,9 @@ def main() -> None:
         check_additions(Submissions.parse(previous(SEEDS), previous(CURATION)), current)
 
     if args.preview:
+        published = update_readme.README_PATH.read_text(encoding="utf-8")
         with args.preview.open("x", encoding="utf-8") as preview:
-            preview.write(render_preview(current))
+            preview.write(render_preview(current, published))
 
 
 if __name__ == "__main__":

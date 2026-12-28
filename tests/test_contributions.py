@@ -111,10 +111,23 @@ class ContributionTests(unittest.TestCase):
             f"example/project{i}": {"category": "Computer Vision", "description": description}
             for i in range(update_readme.CATEGORY_LIMIT + 1)
         }
-        preview = checks.render_preview(checks.Submissions(set(), reviewed))
+        published = update_readme.generate_markdown({})
+        preview = checks.render_preview(checks.Submissions(set(), reviewed), published)
         self.assertEqual(preview.count(description), len(reviewed))
+        self.assertNotIn("## Weekly discovery", preview)
         for category in update_readme.CATEGORIES:
             self.assertIn(f"## {category}\n", preview)
+
+    def test_preview_preserves_only_the_published_weekly_headings(self):
+        weekly = ["## Weekly discovery", "", "### Biggest star gains", "", "Two projects.", ""]
+        published = update_readme.generate_markdown({}, weekly=weekly)
+        description = "See [this week’s gains](#biggest-star-gains)."
+        reviewed = {"example/project": {"category": "Computer Vision", "description": description}}
+        preview = checks.render_preview(checks.Submissions(set(), reviewed), published)
+        self.assertIn(description, preview)
+        self.assertIn("\n".join([*weekly, "## Contents"]), preview)
+        self.assertNotIn("### New to the list", preview)
+        self.assertEqual(preview.count("## Weekly discovery"), 1)
 
     @patch("scripts.check_description_links.subprocess.run")
     def test_extracts_only_reviewed_description_links_from_rendered_html(self, run):
