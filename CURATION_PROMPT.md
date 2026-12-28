@@ -86,6 +86,21 @@ If redirects form a loop, the updater clears the loop and any aliases leading in
 
 The updater checks visibility across all seed lookups before reporting a reviewed project's new name. Retry and failure messages omit repository names while visibility is unknown. If the final destination is public, update the project's entry in `curated.json` before the refresh can proceed. For a private or internal destination, the updater clears every name on the confirmed path from the cache, including intermediate names. It ignores stale search results for those names and keeps the destination out of the logs.
 
+## Tags and comparisons
+
+Reviewed entries in [curated.json](data/curated.json) can include two optional fields. Neither field affects eligibility, ranking or weekly star counts.
+
+- `tags` lists one to four distinct labels for tasks, capabilities or deployment contexts. Reuse existing labels such as `Local`, `Inference`, `GPU` and `Vector search`. Use up to 24 characters per tag, with letters and digits separated by single spaces or hyphens. CI treats `GPU` and `gpu` as duplicates. A tag such as `Production` describes a use case and carries no guarantee of reliability.
+- `comparison` adds a row with three plain-text fields. Use `name` for the display name (32 characters), `use_case` for a goal (90 characters) and `first_test` for a repeatable experiment (140 characters). These are maximum lengths. The generator links the name to the repository. Ordinary punctuation such as ampersands, colons and dashes is welcome. Keep Markdown, URLs, vertical bars, line breaks and benchmark claims out of the cells.
+
+| Comparison | Eligible category | What to compare |
+| --- | --- | --- |
+| Inference runtimes | Large Language Models (LLMs) | Hardware constraints, request load or input types |
+| Agent frameworks | AI Agents & Frameworks | Tool calls, roles or approval steps |
+| Vector databases | RAG & Vector Systems | Retrieval setup or filtering needs |
+
+Use the comparison field only for tools that fit the table. Each table follows the published category order and appears when at least two ranked projects have rows. The [contribution guide](CONTRIBUTING.md#correct-a-listing-or-propose-a-reviewed-entry) shows a complete example.
+
 ## Reviewed exceptions
 
 Propose an exception in a pull request with the repository URL, category, and reason for inclusion. For a notable inactive project, link to the last release or maintenance activity and explain its continued value. For a custom license, link to the published terms and describe the permissions and restrictions that support inclusion.

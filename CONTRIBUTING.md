@@ -28,7 +28,13 @@ Edit [data/curated.json](data/curated.json). Use the current GitHub `owner/repos
 {
   "ollama/ollama": {
     "category": "Large Language Models (LLMs)",
-    "description": "Download and run local language models from the command line or call them through a local HTTP API."
+    "description": "Download and run local language models from the command line or call them through a local HTTP API.",
+    "tags": ["Local", "Inference"],
+    "comparison": {
+      "name": "Ollama",
+      "use_case": "Run a local chat model from an app",
+      "first_test": "Run a prompt in the terminal, then send it to the local chat API."
+    }
   },
   "Huanshere/VideoLingo": {
     "exclude_from": ["Ethics, Safety & Alignment"]
@@ -37,6 +43,8 @@ Edit [data/curated.json](data/curated.json). Use the current GitHub `owner/repos
 ```
 
 Use `category` and a one-line `description` together for a reviewed listing. Use `exclude_from` alone to block specific mismatches. For example, VideoLingo aligns subtitles, so it should stay out of the AI safety category.
+
+Both `tags` and `comparison` are optional. Reuse tags from similar projects so readers can find related tools across categories. For a comparison, name a concrete task and a first experiment a reader could repeat. Link to the supporting documentation in your pull request. See the [metadata guidelines](CURATION_PROMPT.md#tags-and-comparisons) for supported tables and field limits.
 
 ## Validate your pull request
 
@@ -49,7 +57,7 @@ python -m unittest discover -s tests -b
 
 Explain your change in the pull request and link to supporting documentation. Leave `README.md`, `data/github_repos.json`, `data/seed_redirects.json`, and `data/weekly_history.json` to the daily updater. CI rejects README edits unless the same pull request also changes [the generator](scripts/update_readme.py).
 
-CI checks the published README and a temporary preview of every reviewed entry, including those outside the top ten.
+CI checks the published README and a temporary preview of every reviewed description, including those outside the top ten. The preview builds comparison tables from the top ten eligible entries in each category using the latest saved public data and GitHub checks for new submissions. Rankings can change at the next daily refresh.
 
 - Relative links in descriptions must resolve from the repository root. CI checks new public HTTP and HTTPS links, including heading anchors. It skips existing external links so an unrelated outage won’t block a submission.
 - CI verifies new repositories through the GitHub API. Seeds can follow a rename. Reviewed entries need the current name.
