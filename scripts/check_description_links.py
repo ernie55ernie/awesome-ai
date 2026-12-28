@@ -3,25 +3,29 @@
 import argparse
 import json
 import subprocess
+from html import escape
 from pathlib import Path
+
+from cmarkgfm import Options, github_flavored_markdown_to_html
 
 CURATION = Path("data/curated.json")
 LYCHEE = [
-    "lychee", "--no-progress", "--default-extension", "md",
+    "lychee", "--no-progress", "--default-extension", "html",
     "--scheme", "http", "--scheme", "https",
 ]
 
 
 def description_urls(curation: str) -> set[str]:
-    # Parse descriptions as Markdown, keeping inline code and relative links
-    # out of the network check. The preview already covers local targets.
     markdown = "\n\n".join(
         f"- Project — {rule['description']}"
         for rule in json.loads(curation).values()
         if "category" in rule
     )
+    # Let GitHub Flavored Markdown decide which punctuation belongs to a URL.
+    # Keep inline HTML links too. Only Lychee reads this unpublished HTML.
+    html = github_flavored_markdown_to_html(markdown, options=Options.CMARK_OPT_UNSAFE)
     result = subprocess.run(
-        [*LYCHEE, "--dump", "-"], input=markdown, text=True, stdout=subprocess.PIPE, check=True
+        [*LYCHEE, "--dump", "-"], input=html, text=True, stdout=subprocess.PIPE, check=True
     )
     return set(result.stdout.splitlines())
 
@@ -34,10 +38,12 @@ def check_new_links(before: str, after: str) -> None:
     if not added:
         return
 
-    # A Markdown destination preserves trailing punctuation in the actual URL.
-    links = "\n".join(f"- [link](<{url}>)" for url in sorted(added))
+    links = "\n".join(f'<a href="{escape(url)}">link</a>' for url in sorted(added))
     result = subprocess.run(
-        [*LYCHEE, "--exclude-all-private", "--max-retries", "2", "--timeout", "15", "-"],
+        [
+            *LYCHEE, "--exclude-all-private", "--include-fragments",
+            "--max-retries", "2", "--timeout", "15", "-",
+        ],
         input=links, text=True,
     )
     if result.returncode:

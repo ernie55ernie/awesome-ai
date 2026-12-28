@@ -1,3 +1,4 @@
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -116,7 +117,7 @@ class ContributionTests(unittest.TestCase):
             self.assertIn(f"## {category}\n", preview)
 
     @patch("scripts.check_description_links.subprocess.run")
-    def test_extracts_only_reviewed_descriptions_as_markdown(self, run):
+    def test_extracts_only_reviewed_description_links_from_rendered_html(self, run):
         run.return_value.stdout = "https://github.com/example/project\n"
         curated = """{
           "example/project": {
@@ -127,16 +128,39 @@ class ContributionTests(unittest.TestCase):
           "example/other": {"exclude_from": ["Computer Vision"]}
         }"""
         self.assertEqual(links.description_urls(curated), {"https://github.com/example/project"})
-        self.assertIn("--dump", run.call_args.args[0])
-        self.assertIn("[the guide]", run.call_args.kwargs["input"])
-        self.assertNotIn("LICENSE", run.call_args.kwargs["input"])
+        command = run.call_args.args[0]
+        self.assertIn("--dump", command)
+        self.assertEqual(command[command.index("--default-extension") + 1], "html")
+        html = run.call_args.kwargs["input"]
+        self.assertIn('<a href="https://github.com/example/project">the guide</a>', html)
+        self.assertNotIn("LICENSE", html)
+
+    @patch("scripts.check_description_links.subprocess.run")
+    def test_markdown_distinguishes_url_punctuation_from_sentence_punctuation(self, run):
+        run.return_value.stdout = ""
+        url = "https://github.com/ollama/ollama/blob/main/README.md"
+        for description, destination in (
+            (f"Follow <{url}.> for installation.", url + "."),
+            (f"Follow <{url}>.", url),
+            (f"Follow {url}.", url),
+            (f"Follow [the guide]({url}.).", url + "."),
+            (f'Follow <a href="{url}.">the guide</a>.', url + "."),
+        ):
+            with self.subTest(description=description):
+                rule = {"category": "Computer Vision", "description": f"{description} `{url}`"}
+                links.description_urls(json.dumps({"example/project": rule}))
+                html = run.call_args.kwargs["input"]
+                self.assertEqual(html.count("href="), 1)
+                self.assertIn(f'href="{destination}"', html)
 
     @patch("scripts.check_description_links.subprocess.run")
     @patch("scripts.check_description_links.description_urls")
     def test_checks_only_new_description_urls_and_reports_failures(self, extract, run):
-        existing = "https://github.com/ollama/ollama"
-        missing = existing + "/blob/main/docs/quickstart.md."
-        extract.side_effect = [{existing}, {existing}, {existing, missing}, {existing}]
+        page = "https://github.com/ernie55ernie/awesome-ai"
+        existing = page + "#contents"
+        missing = page + "#missing-description-heading-8312"
+        dotted = "https://github.com/ollama/ollama/blob/main/README.md."
+        extract.side_effect = [{existing}, {existing}, {existing, missing, dotted}, {existing}]
         links.check_new_links("old", "edited")
         run.assert_not_called()
 
@@ -145,7 +169,11 @@ class ContributionTests(unittest.TestCase):
             links.check_new_links("old", "new")
         run.assert_called_once()
         self.assertIn("--exclude-all-private", run.call_args.args[0])
-        self.assertEqual(run.call_args.kwargs["input"], f"- [link](<{missing}>)")
+        self.assertIn("--include-fragments", run.call_args.args[0])
+        self.assertEqual(
+            run.call_args.kwargs["input"],
+            f'<a href="{missing}">link</a>\n<a href="{dotted}">link</a>',
+        )
 
     def test_suggestion_form_matches_catalog_and_pull_request(self):
         form = Path(".github/ISSUE_TEMPLATE/suggest_repo.yml")
