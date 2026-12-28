@@ -12,7 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # The PR merge commit and its parents include the exact base for the diff.
+          # Compare with the test merge's first parent (HEAD^1). The event
+          # can still name an older base after a scheduled catalog refresh.
           fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -24,18 +25,15 @@ jobs:
         run: python -m unittest discover -s tests -b
       - name: Check new submissions and render all reviewed entries for validation
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/check_contributions.py "$BASE_SHA" --preview curated-preview.md
+        run: python scripts/check_contributions.py HEAD^1 --preview curated-preview.md
       - name: Check local links and anchors in the docs and curated preview
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           token: ''
           args: --offline --include-fragments --no-progress '*.md' .github/PULL_REQUEST_TEMPLATE.md
       - name: Check new external links in reviewed descriptions
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python scripts/check_description_links.py "$BASE_SHA"
+        run: python scripts/check_description_links.py HEAD^1
       - name: Lint the published catalog and curated preview
         run: |
           npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund awesome-lint@2.3.0 remark-lint-no-repeat-punctuation@0.1.4
