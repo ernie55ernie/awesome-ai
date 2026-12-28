@@ -135,6 +135,12 @@ ACTIVITY_WINDOW_DAYS = 365
 UNVERIFIED_LICENSE_IDS = {"", "N/A", "NOASSERTION", "NONE", "OTHER", "UNKNOWN"}
 REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
+COMPARISON_TITLES = {
+    "Large Language Models (LLMs)": "Inference runtimes",
+    "AI Agents & Frameworks": "Agent frameworks",
+    "RAG & Vector Systems": "Vector databases",
+}
+
 # Mask the HTTP term before both action and framework checks. Keep modifiers
 # such as "user-defined" and "end-user" intact.
 HTTP_USER_AGENT = re.compile(r"(?<!-)\b(?:http-)?user(?:-|\s+)agents?\b", re.I)
@@ -685,6 +691,41 @@ def is_license_url(name: str, url: object) -> bool:
     return re.fullmatch(r"[\w.-]+(?:/[\w.-]+)+", url[len(prefix):]) is not None
 
 
+def validate_discovery_fields(name: str, rule: dict[str, Any]) -> None:
+    if "tags" in rule:
+        tags = rule["tags"]
+        if (
+            not isinstance(tags, list) or not 1 <= len(tags) <= 4
+            or any(
+                not isinstance(tag, str) or len(tag) > 24
+                or not re.fullmatch(r"[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+)*", tag)
+                for tag in tags
+            )
+            or len({tag.casefold() for tag in tags}) != len(tags)
+        ):
+            raise ValueError(f"Expected one to four distinct short tags for {name}")
+
+    if "comparison" not in rule:
+        return
+    row = rule["comparison"]
+    limits = {"name": 32, "use_case": 90, "first_test": 140}
+    if (
+        rule["category"] not in COMPARISON_TITLES
+        or not isinstance(row, dict) or row.keys() != limits.keys()
+    ):
+        raise ValueError(f"Invalid comparison for {name} in {rule['category']}")
+    # Only the generator supplies the table markup and repository link.
+    for field, limit in limits.items():
+        value = row[field]
+        if (
+            not isinstance(value, str) or not 1 <= len(value) <= limit
+            or value != value.strip() or not re.fullmatch(r"[\w .,+/'’()?!%-]+", value)
+            or not any(char.isalnum() for char in value)
+            or re.search(r"\bwww\.", value, re.I)
+        ):
+            raise ValueError(f"Expected short plain text for comparison.{field} in {name}")
+
+
 def load_curation() -> dict[str, dict[str, Any]]:
     path = DATA_DIR / "curated.json"
     if not path.exists():
@@ -709,7 +750,7 @@ def load_curation() -> dict[str, dict[str, Any]]:
                 raise ValueError(f"Invalid category exclusion for {name}")
         else:
             if (
-                rule.keys() - {"category", "description", "license_url"}
+                rule.keys() - {"category", "description", "license_url", "tags", "comparison"}
                 or not isinstance(rule.get("category"), str)
                 or rule["category"] not in CATEGORIES
                 or not isinstance(rule.get("description"), str)
@@ -720,6 +761,7 @@ def load_curation() -> dict[str, dict[str, Any]]:
                 raise ValueError(f"Expected a one-line description for {name}")
             if "license_url" in rule and not is_license_url(name, rule["license_url"]):
                 raise ValueError(f"Expected a link to the license in {name}")
+            validate_discovery_fields(name, rule)
         rules[key] = rule
     return rules
 
@@ -962,6 +1004,58 @@ def weekly_discovery(
     return lines
 
 
+def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
+    """Use the same eligible entries and links as the ranked catalog."""
+    tables = []
+    for category, title in COMPARISON_TITLES.items():
+        rows = []
+        for repo in categories.get(category, []):
+            if "comparison" not in repo:
+                continue
+            # Literal underscores in project names can otherwise create emphasis.
+            row = {key: value.replace("_", r"\_") for key, value in repo["comparison"].items()}
+            tool = f"[{row['name']}]({repo['html_url']})"
+            rows.append(f"| {row['use_case']} | {tool} | {row['first_test']} |")
+        if len(rows) < 2:
+            continue
+        tables.extend([
+            f"### {title}",
+            "",
+            "| Goal | Start with | First experiment |",
+            "| --- | --- | --- |",
+            *rows,
+            "",
+        ])
+
+    if not tables:
+        return []
+    return [
+        "## Compare tools",
+        "",
+        "Run the same experiment with two tools on your own data. To find more options, "
+        "search the [catalog](#contents) for tags such as `Local`, `GPU` or `RAG`.",
+        "",
+        *tables,
+        "### How the pieces fit together",
+        "",
+        "A customer asks, “Can I return this order?” The agent retrieves the return policy "
+        "from a vector database and checks the purchase date through a Model Context Protocol "
+        "(MCP) tool. The model drafts a reply citing the policy.",
+        "",
+        "```mermaid",
+        "flowchart TD",
+        "    Q[Customer question] --> A[Agent workflow]",
+        "    A <-->|Prompts and responses| M[Model runtime]",
+        "    A <-->|Document search| V[Vector database]",
+        "    A <-->|Authorized order lookup| T[MCP tool]",
+        "    A --> G[Check the reply against both sources]",
+        "    G --> R[Reply or escalate]",
+        "    R -.-> E[Evaluate on sample questions]",
+        "```",
+        "",
+    ]
+
+
 def generate_markdown(
     categories_data: dict[str, list[dict[str, Any]]],
     *,
@@ -970,16 +1064,24 @@ def generate_markdown(
 ) -> str:
     """Render each category in its supplied ranking order."""
     today = today or dt.datetime.now(dt.timezone.utc).date()
+    comparisons = tool_comparisons(categories_data)
+    navigation = []
+    if comparisons:
+        navigation.append("[Compare tools](#compare-tools)")
+    if weekly:
+        navigation.append("[Weekly discovery](#weekly-discovery)")
+    navigation.append("[Suggest a project or correct a listing](CONTRIBUTING.md)")
     md = [
         "# Awesome AI",
         "",
         "Find AI tools, frameworks and datasets [by task](#contents). The catalog updates daily with "
         "reviewed picks and GitHub search results.",
         "",
-        "[Suggest a project or correct a listing](CONTRIBUTING.md)",
+        " · ".join(navigation),
         "",
         f"> Last Updated: {today} (UTC)",
         "",
+        *comparisons,
         *(weekly or []),
         "## Contents",
         ""
@@ -1010,9 +1112,10 @@ def generate_markdown(
             if "license_url" in repo:
                 lic = f"[terms]({repo['license_url']})"
             
+            tags = "".join(f" `{tag}`" for tag in repo.get("tags", ()))
             reviewed = " · **Reviewed**" if "category" in repo else ""
             md.append(
-                f"- [{name}]({url}) — {desc} `{lang}` · ⭐ {stars:,} · forks {forks:,} "
+                f"- [{name}]({url}){tags} — {desc} `{lang}` · ⭐ {stars:,} · forks {forks:,} "
                 f"· updated {pushed_at} · license {lic}{reviewed}"
             )
         md.append("")

@@ -129,6 +129,30 @@ class ContributionTests(unittest.TestCase):
         self.assertNotIn("### New to the list", preview)
         self.assertEqual(preview.count("## Weekly discovery"), 1)
 
+    def test_preview_regenerates_comparisons_without_copying_stale_rows(self):
+        reviewed = {}
+        for category in update_readme.COMPARISON_TITLES:
+            for name in ("alpha", "beta"):
+                reviewed[f"owner/tool{len(reviewed)}"] = {
+                    "category": category, "description": "Example tool.", "tags": ["Local"],
+                    "comparison": {
+                        "name": f"_{name}_", "use_case": "Original goal", "first_test": "Try it.",
+                    },
+                }
+        submissions = checks.Submissions.parse("", json.dumps(reviewed))
+        published = checks.render_preview(submissions, "## Weekly discovery\n\n## Contents\n")
+        for rule in submissions.reviewed.values():
+            rule["comparison"]["use_case"] = "New goal"
+        preview = checks.render_preview(submissions, published)
+        self.assertNotIn("Original goal", preview)
+        self.assertEqual(preview.count("| New goal |"), len(reviewed))
+        self.assertIn(r"[\_alpha\_](https://github.com/owner/tool0)", preview)
+        for title in ("Inference runtimes", "Agent frameworks", "Vector databases"):
+            self.assertEqual(preview.count(f"### {title}\n"), 1)
+        self.assertEqual(preview.count("```mermaid"), 1)
+        self.assertEqual(preview.count("## Weekly discovery"), 1)
+        self.assertIn("[Weekly discovery](#weekly-discovery)", preview)
+
     @patch("scripts.check_description_links.subprocess.run")
     def test_extracts_only_reviewed_description_links_from_rendered_html(self, run):
         run.return_value.stdout = "https://github.com/example/project\n"
@@ -202,6 +226,8 @@ class ContributionTests(unittest.TestCase):
                 self.assertIn(fields[key]["attributes"]["label"], template)
         self.assertEqual(fields["category"]["type"], "dropdown")
         self.assertCountEqual(fields["category"]["attributes"]["options"], update_readme.CATEGORIES)
+        self.assertFalse(fields["tags"].get("validations", {}).get("required", False))
+        self.assertIn(fields["tags"]["attributes"]["label"], template)
         checklist = fields["checks"]["attributes"]["options"]
         self.assertTrue(checklist)
         for item in checklist:

@@ -5,6 +5,7 @@ import json
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import requests
 
@@ -30,7 +31,7 @@ def check_readme_source(changed: set[str]) -> None:
 @dataclass
 class Submissions:
     seeds: set[str]
-    reviewed: dict[str, dict[str, str]]
+    reviewed: dict[str, dict[str, Any]]
 
     @classmethod
     def parse(cls, seeds: str, curation: str) -> "Submissions":

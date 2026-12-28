@@ -454,6 +454,81 @@ class UpdateReadmeTests(unittest.TestCase):
             with self.subTest(separator=separator), self.assertRaisesRegex(ValueError, "one-line"):
                 update_readme.load_curation()
 
+    def test_invalid_discovery_metadata_stops_refresh_before_network_or_publication(self):
+        category = "Large Language Models (LLMs)"
+        base = {"category": category, "description": "Run a model."}
+        row = {"name": "Example", "use_case": "Run locally", "first_test": "Compare two prompts."}
+        invalid = [
+            {"tags": tags} for tags in (
+                None, "Local", [], ["Local", "local"], [" GPU"], ["A", 1], ["a" * 25],
+                ["a", "b", "c", "d", "e"], ["`code`"], ["two\nlines"],
+            )
+        ] + [
+            {"comparison": value} for value in (
+                None, [], {"name": "Missing fields"}, row | {"extra": True},
+                row | {"name": " "}, row | {"name": "]("}, row | {"first_test": 5},
+                row | {"use_case": "a" * 91}, row | {"first_test": "a" * 141},
+                row | {"first_test": "Read A | B"}, row | {"use_case": "Test\n# Heading"},
+                row | {"first_test": "See https://example.com"},
+            )
+        ] + [{"category": "Test category", "comparison": row}]
+        with patch.dict(update_readme.CATEGORIES, {category: ["query"]}):
+            for fields in invalid:
+                with self.subTest(fields=fields):
+                    self.curated_path.write_text(json.dumps({"org/tool": base | fields}))
+                    self.assertEqual(update_readme.main(), 1)
+                    self.get.assert_not_called()
+                    self.assert_catalog_unchanged()
+
+    def test_comparisons_follow_ranked_eligible_entries_across_refreshes(self):
+        category = "Large Language Models (LLMs)"
+        tools = ["One", "Two", "Three"]
+        rules = {
+            f"org/{tool}": {
+                "category": category,
+                "description": f"Run {tool}.",
+                "tags": ["Local", "Inference"],
+                "comparison": {
+                    "name": tool, "use_case": f"Try {tool}", "first_test": "Run two prompts.",
+                },
+            }
+            for tool in tools
+        }
+        self.curated_path.write_text(json.dumps(rules))
+        repos = [
+            repository(f"Org/{tool}") | {"stargazers_count": 500 + i}
+            for i, tool in enumerate(tools)
+        ]
+        with patch.multiple(update_readme, CATEGORIES={category: ["query"]}, CATEGORY_LIMIT=2):
+            for archived in (False, True):
+                with self.subTest(archived=archived):
+                    responses = [
+                        github_response(200, repo | {"archived": archived and i != 1})
+                        for i, repo in enumerate(repos)
+                    ]
+                    self.get.side_effect = [*responses, search_response()]
+                    self.assertEqual(update_readme.main(), 0)
+                    guide, catalog = self.readme_path.read_text().split("## Contents")
+                    self.assertNotIn("Org/One", guide + catalog)
+                    self.assertIn("`Local` `Inference` — Run Two.", catalog)
+                    self.assertNotIn("#weekly-discovery", guide)
+                    if not archived:
+                        self.assertIn("[Compare tools](#compare-tools)", guide)
+                        self.assertLess(guide.index("Try Three"), guide.index("Try Two"))
+                        self.assertIn("[Three](https://github.com/Org/Three)", guide)
+                        self.assertIn("Run two prompts.", guide)
+                        self.assertEqual(guide.count("```mermaid"), 1)
+                    else:
+                        self.assertNotIn("Three", guide + catalog)
+                        self.assertNotIn("#compare-tools", guide)
+                        self.assertNotIn("### Inference runtimes", guide)
+                        self.assertNotIn("```mermaid", guide)
+                    cache = json.loads(self.data_path.read_text())
+                    self.assertEqual(cache["Org/Two"], repos[1])
+                    snapshot = next(iter(json.loads(self.history_path.read_text()).values()))
+                    expected = {"Org/Two": 501} if archived else {"Org/Two": 501, "Org/Three": 502}
+                    self.assertEqual(snapshot, expected)
+
     def test_license_evidence_requires_a_file_inside_the_reviewed_repository(self):
         def load_with_url(url):
             rule = {"category": "Test category", "description": "Pick", "license_url": url}

@@ -13,6 +13,7 @@ Use the [contribution guide](https://github.com/ernie55ernie/awesome-ai/blob/mai
 | Proposed category | <!-- Copy the exact category name from the catalog. --> |
 | One-line description | <!-- Describe a task someone can complete with the project. --> |
 | License | <!-- Give the license identifier and link to the license file. --> |
+| Suggested tags (optional) | <!-- Reuse up to four task or deployment labels from the catalog. --> |
 
 - [ ] I checked the catalog and pending submissions for duplicates.
 - [ ] I verified the inclusion criteria or explained the requested exception with supporting evidence.
