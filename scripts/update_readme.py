@@ -93,6 +93,16 @@ CATEGORIES: dict[str, list[str]] = {
         '"retrieval-augmented generation" in:description stars:>500 fork:false archived:false',
         'topic:vector-database stars:>500 fork:false archived:false',
     ],
+    "LLM Fine-Tuning & Post-Training": [
+        'topic:llm-finetuning stars:>100 fork:false archived:false',
+        '"fine-tuning" "llm" in:description stars:>100 fork:false archived:false',
+        '"llm post-training" in:description stars:>100 fork:false archived:false',
+    ],
+    "Synthetic Data & Annotation": [
+        '"synthetic data" "llm" in:description stars:>100 fork:false archived:false',
+        'topic:data-labeling stars:>100 fork:false archived:false',
+        '"data annotation" in:description stars:>100 fork:false archived:false',
+    ],
     "LLM Evaluation": [
         'topic:llm-evaluation stars:>100 fork:false archived:false',
         '"llm evaluation" in:description stars:>100 fork:false archived:false',
@@ -152,6 +162,8 @@ COMPARISON_TITLES = {
     "Large Language Models (LLMs)": "Inference runtimes",
     "AI Agents & Frameworks": "Agent frameworks",
     "RAG & Vector Systems": "Vector databases",
+    "LLM Fine-Tuning & Post-Training": "Fine-tuning frameworks",
+    "Synthetic Data & Annotation": "Synthetic data and annotation tools",
     "LLM Evaluation": "Evaluation tools",
     "LLM Observability": "Tracing and monitoring",
     "LLM Guardrails & Safety Testing": "Guardrails and safety tests",
@@ -317,6 +329,18 @@ AGENT_REFERENCE = re.compile(
     rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )
 
+# A training tool needs a model as its target. A dataset for fine-tuning or a
+# fine-tuned checkpoint can mention the same task without implementing it.
+LANGUAGE_MODEL = r"(?:llms?|(?:large |small )?language models?)"
+TRAINING_TARGET = rf"(?:your |\d+\+? )?{LANGUAGE_MODEL}"
+TRAINING_TASK = r"(?:fine[- ]?tuning|post[- ]?training)"
+MODEL_TRAINING = (
+    rf"(?:{LANGUAGE_MODEL}[- ]{TRAINING_TASK}|{TRAINING_TASK} (?:of |for )?{TRAINING_TARGET})"
+)
+TOOL_NOUN = r"(?:(?:framework|tool(?:kit)?|platform|pipeline|studio|gui|suite)s?|librar(?:y|ies))"
+SYNTHETIC_DATA = r"synthetic (?:training |instruction )?data(?:sets?)?"
+DATA_LABELING = r"data (?:labell?ing(?: and annotation)?|annotation)"
+
 # Keep generic benchmarks, infrastructure monitoring and unrelated safety tools
 # out of the LLM categories. Require a task tied to a model or AI application.
 LLM_TARGET = (
@@ -366,6 +390,25 @@ CATEGORY_SIGNALS = {
         r"(?:agentic|knowledge|vectorless|(?:reasoning|graph)[- ]based) rag|"
         r"(?:graph[- ]?)?rag (?:engine|framework|pipeline|server|system)s?|"
         r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
+    ),
+    "LLM Fine-Tuning & Post-Training": re.compile(
+        rf"\b(?:(?:fine[- ]?tune|post[- ]?train)s? {TRAINING_TARGET}|"
+        rf"{LANGUAGE_MODEL}[- ]{TRAINING_TASK} {TOOL_NOUN}|"
+        rf"{TRAINING_TASK} {TOOL_NOUN} for {TRAINING_TARGET}|"
+        rf"(?:{TOOL_NOUN} for |supports? ){MODEL_TRAINING}|"
+        rf"^{MODEL_TRAINING}(?=\.?$| (?:with|using|via|on) ))\b"
+        r"(?! (?:quanti[sz]ation|datasets?|benchmarks?)\b)", re.I
+    ),
+    "Synthetic Data & Annotation": re.compile(
+        # Require generation or labeling capability. A fixed synthetic dataset
+        # or a survey that mentions data generation alone is insufficient.
+        rf"\b(?:generat(?:es?|ing) {SYNTHETIC_DATA}|{SYNTHETIC_DATA} generators?|"
+        rf"{SYNTHETIC_DATA} generation {TOOL_NOUN}|"
+        rf"(?:^|{TOOL_NOUN} for |(?:powered|based|driven) ){SYNTHETIC_DATA} generation"
+        r"(?=\.?$| [—-]| (?:for|with|using|via) )|"
+        rf"{DATA_LABELING} {TOOL_NOUN}|{TOOL_NOUN} for {DATA_LABELING}|"
+        rf"annotation {TOOL_NOUN} for (?:machine learning|ml|nlp|computer vision)|"
+        r"(?:annotat(?:es?|ing)|label(?:s|l?ing)?) (?:training data|datasets?))\b", re.I
     ),
     "LLM Evaluation": re.compile(
         rf"\b(?:{LLM_TARGET}[- ](?:evals?|evaluations?|benchmarks?|testing)|"
@@ -1136,10 +1179,11 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
         "",
         "Choose a goal and try the suggested experiment. When comparing tools for the same task, "
         "keep the inputs and expected results fixed. Search the [catalog](#contents) "
-        "for tags such as `Local`, `RAG`, `Tracing` or `Guardrails`.",
+        "for tags such as `Local`, `RAG`, `LoRA`, `Synthetic data`, `Tracing` or `Guardrails`.",
         "",
-        "For the return examples, use a fictional 30-day return policy and two mock orders. "
-        "Expect approval on day 14 and a refusal on day 45. Some scoring metrics require a judge model.",
+        "Use a fictional 30-day return policy. Reserve two mock orders for evaluation before "
+        "generating training examples. Expect approval on day 14 and a refusal on day 45. "
+        "Some scoring metrics require a judge model.",
         "",
         *tables,
         "### How the pieces fit together",
@@ -1147,6 +1191,10 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
         "A customer asks, “Can I return this order?” The agent retrieves the policy from a "
         "vector database and checks access before calling a Model Context Protocol (MCP) tool. "
         "Record timings for each step and redact personal data before exporting traces.",
+        "",
+        "For training, generate requests for other order ages. Check replies against the policy "
+        "and remove near-duplicates of the reserved cases. Give the base and tuned models the same "
+        "policy and held-out orders. These two cases are a smoke test.",
         "",
         "```mermaid",
         "flowchart TD",
@@ -1161,6 +1209,13 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
         "    R -.-> O[Review redacted traces]",
         "    H -.-> O",
         "    O --> E[Replay failures as regression tests]",
+        "    P[Fictional return policy] --> S[Generate synthetic training examples]",
+        "    S --> L[Review labels and remove duplicates]",
+        "    L --> F[Fine-tune on reviewed examples]",
+        "    P --> U[Separate held-out orders]",
+        "    U --> B[Compare base and tuned models]",
+        "    F --> B",
+        "    E --> B",
         "```",
         "",
     ]

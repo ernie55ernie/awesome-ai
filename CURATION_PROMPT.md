@@ -13,6 +13,8 @@ Include resources related to:
 - Generative Art & Video
 - AI Agents & Frameworks
 - RAG & Vector Systems
+- LLM Fine-Tuning & Post-Training
+- Synthetic Data & Annotation
 - LLM Evaluation
 - LLM Observability
 - LLM Guardrails & Safety Testing
@@ -68,6 +70,8 @@ For automatic search results and categorized seeds, the following categories req
 | --- | --- |
 | AI Agents & Frameworks | Build or orchestrate agents, run a coding agent |
 | RAG & Vector Systems | Retrieve context for generation, store or search embeddings |
+| LLM Fine-Tuning & Post-Training | Fine-tune language models or provide a framework for LLM post-training |
+| Synthetic Data & Annotation | Generate synthetic examples or provide tools for labeling training data |
 | LLM Evaluation | Score generated answers, benchmark language models or test RAG pipelines |
 | LLM Observability | Trace model and tool calls or monitor LLM applications over time |
 | LLM Guardrails & Safety Testing | Apply runtime checks to model inputs, outputs or actions, or test model safeguards offline |
@@ -106,11 +110,17 @@ Reviewed entries in [curated.json](data/curated.json) can include two optional f
 | Inference runtimes | Large Language Models (LLMs) | Hardware constraints, request load or input types |
 | Agent frameworks | AI Agents & Frameworks | Tool calls, roles or approval steps |
 | Vector databases | RAG & Vector Systems | Retrieval setup or filtering needs |
+| Fine-tuning frameworks | LLM Fine-Tuning & Post-Training | Adapter memory use, training configuration or preference pairs |
+| Synthetic data and annotation tools | Synthetic Data & Annotation | Example generation, label review or export formats |
 | Evaluation tools | LLM Evaluation | Reference labels, response relevance or faithfulness to retrieved context |
 | Tracing and monitoring | LLM Observability | Instrumentation, trace inspection or changes across batches |
 | Guardrails and safety tests | LLM Guardrails & Safety Testing | Format checks, tool permissions or offline safety reports |
 
-Choose one primary category for each reviewed project. Keep general training infrastructure under MLOps and broad fairness or alignment work under Ethics, Safety & Alignment. For the three LLM categories, name the capability that applies to a language model, agent or RAG pipeline. Distinguish instrumentation from a trace viewer and offline testing from enforcement during a live request.
+Choose one primary category for each reviewed project. Use LLM Fine-Tuning & Post-Training for tools that adapt language models, Reinforcement Learning for general RL algorithms and environments, and MLOps & Data Engineering for training infrastructure. List a released language model under Large Language Models (LLMs) and a fixed corpus under Datasets & Training Data. Reserve Synthetic Data & Annotation for tools that create or label examples.
+
+For training comparisons, identify the inputs, what changes between runs and what to measure. Check that the model and dataset terms permit the proposed use. Keep held-out cases separate from generated examples and training inputs.
+
+Keep broad fairness or alignment work under Ethics, Safety & Alignment. For evaluation, observability and guardrails, name the capability that applies to a language model, agent or RAG pipeline. Distinguish instrumentation from a trace viewer and offline testing from enforcement during a live request.
 
 Use the comparison field only for tools that fit the table. Each table follows the published category order and appears when at least two ranked projects have rows. The [contribution guide](CONTRIBUTING.md#correct-a-listing-or-propose-a-reviewed-entry) shows a complete example.
 

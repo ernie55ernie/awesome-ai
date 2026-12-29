@@ -28,6 +28,8 @@ body:
         - Generative Art & Video
         - AI Agents & Frameworks
         - RAG & Vector Systems
+        - LLM Fine-Tuning & Post-Training
+        - Synthetic Data & Annotation
         - LLM Evaluation
         - LLM Observability
         - LLM Guardrails & Safety Testing

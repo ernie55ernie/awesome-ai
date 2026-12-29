@@ -566,11 +566,14 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertEqual(snapshot, expected)
 
     def test_llm_comparison_links_follow_their_own_rankings_across_refreshes(self):
-        categories = {
-            "LLM Evaluation": ["eval query"],
-            "LLM Observability": ["trace query"],
-            "LLM Guardrails & Safety Testing": ["safety query"],
+        titles = {
+            "LLM Fine-Tuning & Post-Training": "Fine-tuning frameworks",
+            "Synthetic Data & Annotation": "Synthetic data and annotation tools",
+            "LLM Evaluation": "Evaluation tools",
+            "LLM Observability": "Tracing and monitoring",
+            "LLM Guardrails & Safety Testing": "Guardrails and safety tests",
         }
+        categories = {category: [f"{category} query"] for category in titles}
         rules = {
             f"org/{i}-{tool}": {
                 "category": category,
@@ -584,26 +587,26 @@ class UpdateReadmeTests(unittest.TestCase):
         }
         self.curated_path.write_text(json.dumps(rules))
         with patch.object(update_readme, "CATEGORIES", categories):
-            for archived in (False, True):
-                with self.subTest(archived=archived):
+            for archived in (None, *titles):
+                with self.subTest(category_losing_a_tool=archived):
                     self.get.side_effect = [
                         github_response(
-                            200, repository(name) | {"archived": archived and name == "org/1-two"}
+                            200, repository(name) | {
+                                "archived": rule["category"] == archived and name.endswith("-two")
+                            }
                         )
-                        for name in rules
+                        for name, rule in rules.items()
                     ] + [search_response() for _ in categories]
                     self.assertEqual(update_readme.main(), 0)
                     guide, catalog = self.readme_path.read_text().split("## Contents")
-                    self.assertIn("[Evaluation tools](#evaluation-tools)", guide)
-                    self.assertIn("[Guardrails and safety tests](#guardrails-and-safety-tests)", guide)
-                    self.assertEqual(
-                        "[Tracing and monitoring](#tracing-and-monitoring)" in guide, not archived
-                    )
-                    self.assertEqual("### Tracing and monitoring" in guide, not archived)
-                    self.assertIn("## LLM Observability\n", catalog)
-                    self.assertIn("[LLM Observability](#llm-observability)", catalog)
-                    self.assertIn("org/1-one", catalog)
-                    self.assertEqual("org/1-two" in catalog, not archived)
+                    for i, (category, title) in enumerate(titles.items()):
+                        visible = category != archived
+                        self.assertEqual(update_readme.category_link(title) in guide, visible)
+                        self.assertEqual(f"### {title}\n" in guide, visible)
+                        self.assertIn(f"## {category}\n", catalog)
+                        self.assertIn(update_readme.category_link(category), catalog)
+                        self.assertIn(f"org/{i}-one", catalog)
+                        self.assertEqual(f"org/{i}-two" in catalog, visible)
                     self.assertEqual(guide.count("```mermaid"), 1)
 
     def test_license_evidence_requires_a_file_inside_the_reviewed_repository(self):
@@ -2364,12 +2367,45 @@ class UpdateReadmeTests(unittest.TestCase):
 
 class DiscoveryTests(unittest.TestCase):
     def test_category_relevance_filters_false_matches_before_ranking(self):
+        tuning = "LLM Fine-Tuning & Post-Training"
+        synthetic = "Synthetic Data & Annotation"
         future_agi = (
             "Open-source, end-to-end platform for evaluating, observing, and improving LLM "
             "and AI agent applications. Tracing · Evals · Simulations · Datasets · Gateway · "
             "Guardrails. Self-hostable. Apache 2.0."
         )
         for category, wrong, right in [
+            (tuning, "A fine-tuned LLM for legal questions", "Fine-tune LLMs with LoRA"),
+            (
+                tuning,
+                "Hyperparameter tuning for machine learning",
+                "A framework for fine-tuning large language models",
+            ),
+            (tuning, "Fine-tune image classifiers", "LLM post-training toolkit"),
+            (tuning, "LLM fine-tuning dataset for chatbots", "LLM fine-tuning with LoRA"),
+            (tuning, "Fine-tuning LLMs: a survey", "Tools for fine-tuning your LLMs"),
+            (
+                tuning,
+                "A dataset for fine-tuning language models",
+                "Fine-tuning framework for large language models",
+            ),
+            (tuning, "LLM post-training benchmarks", "A library for LLM post-training"),
+            (tuning, "Supports LLM post-training quantization", "Supports LLM post-training"),
+            (synthetic, "Synthetic monitoring of websites", "Generate synthetic training data"),
+            (
+                synthetic,
+                "A synthetic dataset of coding questions",
+                "A synthetic dataset generation framework for coding tasks",
+            ),
+            (synthetic, "Python type annotations", "Data labeling and annotation tool"),
+            (synthetic, "A tool for PDF annotation", "A platform for data labelling"),
+            (synthetic, "A benchmark for synthetic data generation", "Tools for data annotation"),
+            (synthetic, "A survey of synthetic data generation", "LLM-based synthetic data generation"),
+            (
+                synthetic,
+                "PDF annotation tool",
+                "Open source annotation tool for machine learning practitioners.",
+            ),
             ("LLM Evaluation", "CPU benchmarks for inference", "LLM evaluation framework"),
             ("LLM Evaluation", "Use an LLM to evaluate résumés", "Evaluate RAG pipelines"),
             ("LLM Evaluation", "Test web APIs", "Benchmarks for large language models"),
@@ -3374,6 +3410,8 @@ class GenerateMarkdownTests(unittest.TestCase):
             "Generative Art & Video": "generative-art--video",
             "AI Agents & Frameworks": "ai-agents--frameworks",
             "RAG & Vector Systems": "rag--vector-systems",
+            "LLM Fine-Tuning & Post-Training": "llm-fine-tuning--post-training",
+            "Synthetic Data & Annotation": "synthetic-data--annotation",
             "LLM Evaluation": "llm-evaluation",
             "LLM Observability": "llm-observability",
             "LLM Guardrails & Safety Testing": "llm-guardrails--safety-testing",
