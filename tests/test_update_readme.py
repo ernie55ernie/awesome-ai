@@ -565,6 +565,47 @@ class UpdateReadmeTests(unittest.TestCase):
                     expected = {"Org/Two": 501} if archived else {"Org/Two": 501, "Org/Three": 502}
                     self.assertEqual(snapshot, expected)
 
+    def test_llm_comparison_links_follow_their_own_rankings_across_refreshes(self):
+        categories = {
+            "LLM Evaluation": ["eval query"],
+            "LLM Observability": ["trace query"],
+            "LLM Guardrails & Safety Testing": ["safety query"],
+        }
+        rules = {
+            f"org/{i}-{tool}": {
+                "category": category,
+                "description": f"Run {tool} checks.",
+                "comparison": {
+                    "name": tool, "use_case": "Check a reply", "first_test": "Try two orders.",
+                },
+            }
+            for i, category in enumerate(categories)
+            for tool in ("one", "two")
+        }
+        self.curated_path.write_text(json.dumps(rules))
+        with patch.object(update_readme, "CATEGORIES", categories):
+            for archived in (False, True):
+                with self.subTest(archived=archived):
+                    self.get.side_effect = [
+                        github_response(
+                            200, repository(name) | {"archived": archived and name == "org/1-two"}
+                        )
+                        for name in rules
+                    ] + [search_response() for _ in categories]
+                    self.assertEqual(update_readme.main(), 0)
+                    guide, catalog = self.readme_path.read_text().split("## Contents")
+                    self.assertIn("[Evaluation tools](#evaluation-tools)", guide)
+                    self.assertIn("[Guardrails and safety tests](#guardrails-and-safety-tests)", guide)
+                    self.assertEqual(
+                        "[Tracing and monitoring](#tracing-and-monitoring)" in guide, not archived
+                    )
+                    self.assertEqual("### Tracing and monitoring" in guide, not archived)
+                    self.assertIn("## LLM Observability\n", catalog)
+                    self.assertIn("[LLM Observability](#llm-observability)", catalog)
+                    self.assertIn("org/1-one", catalog)
+                    self.assertEqual("org/1-two" in catalog, not archived)
+                    self.assertEqual(guide.count("```mermaid"), 1)
+
     def test_license_evidence_requires_a_file_inside_the_reviewed_repository(self):
         def load_with_url(url):
             rule = {"category": "Test category", "description": "Pick", "license_url": url}
@@ -2195,6 +2236,42 @@ class UpdateReadmeTests(unittest.TestCase):
 class DiscoveryTests(unittest.TestCase):
     def test_category_relevance_filters_false_matches_before_ranking(self):
         for category, wrong, right in [
+            ("LLM Evaluation", "CPU benchmarks for inference", "LLM evaluation framework"),
+            ("LLM Evaluation", "Use an LLM to evaluate résumés", "Evaluate RAG pipelines"),
+            ("LLM Evaluation", "Test web APIs", "Benchmarks for large language models"),
+            ("LLM Observability", "Trace HTTP requests", "Trace LLM calls"),
+            ("LLM Observability", "Monitor database latency", "Monitor your AI agents"),
+            ("LLM Observability", "Data observability", "OpenTelemetry for LLM observability"),
+            (
+                "LLM Observability",
+                "AI monitoring of road traffic with video cameras",
+                "Monitoring large language models",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Safety guardrails for Kubernetes deployments",
+                "Add guardrails to large language models",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Bypass LLM guardrails by confusing the model",
+                "Check LLM safety with a suite of guardrails for AI agents",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "A tool to remove all LLM guardrails",
+                "Test LLM guardrails",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Remove LLM-guardrails from generated responses",
+                "LLM safety tests",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "A network vulnerability scanner",
+                "An LLM vulnerability scanner",
+            ),
             ("Ethics, Safety & Alignment", "AI video subtitle alignment", "AI safety evaluations"),
             ("Ethics, Safety & Alignment", "Evaluate road safety", "Evaluate model safety"),
             ("Ethics, Safety & Alignment", "Prompt templates", "Detect prompt injection."),
@@ -3079,6 +3156,9 @@ class GenerateMarkdownTests(unittest.TestCase):
             "Generative Art & Video": "generative-art--video",
             "AI Agents & Frameworks": "ai-agents--frameworks",
             "RAG & Vector Systems": "rag--vector-systems",
+            "LLM Evaluation": "llm-evaluation",
+            "LLM Observability": "llm-observability",
+            "LLM Guardrails & Safety Testing": "llm-guardrails--safety-testing",
             "MLOps & Data Engineering": "mlops--data-engineering",
             "Datasets & Training Data": "datasets--training-data",
             "Reinforcement Learning": "reinforcement-learning",

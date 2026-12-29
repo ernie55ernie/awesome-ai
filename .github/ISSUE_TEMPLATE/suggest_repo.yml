@@ -28,6 +28,9 @@ body:
         - Generative Art & Video
         - AI Agents & Frameworks
         - RAG & Vector Systems
+        - LLM Evaluation
+        - LLM Observability
+        - LLM Guardrails & Safety Testing
         - MLOps & Data Engineering
         - Datasets & Training Data
         - Reinforcement Learning
@@ -42,7 +45,7 @@ body:
     attributes:
       label: One-line description
       description: In one sentence, describe a task someone can complete with the project.
-      placeholder: Transcribe audio files locally and export timestamped subtitles.
+      placeholder: Trace LLM calls with OpenTelemetry to find slow requests.
     validations:
       required: true
 
@@ -60,7 +63,7 @@ body:
     attributes:
       label: Suggested tags (optional)
       description: Suggest up to four labels for tasks or deployment contexts. Reuse tags from the catalog where possible.
-      placeholder: Local, Inference
+      placeholder: Tracing, OpenTelemetry
 
   - type: checkboxes
     id: checks

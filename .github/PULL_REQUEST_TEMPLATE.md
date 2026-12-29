@@ -14,6 +14,7 @@ Use the [contribution guide](https://github.com/ernie55ernie/awesome-ai/blob/mai
 | One-line description | <!-- Describe a task someone can complete with the project. --> |
 | License | <!-- Give the license identifier and link to the license file. --> |
 | Suggested tags (optional) | <!-- Reuse up to four task or deployment labels from the catalog. --> |
+| Comparison (optional) | <!-- Name the goal, a repeatable first experiment and a link to the project documentation. --> |
 
 - [ ] I checked the catalog and pending submissions for duplicates.
 - [ ] I verified the inclusion criteria or explained the requested exception with supporting evidence.

@@ -194,8 +194,9 @@ class ContributionTests(unittest.TestCase):
         self.assertNotIn("Original goal", preview)
         self.assertEqual(preview.count("| New goal |"), len(reviewed))
         self.assertIn(r"[\_alpha\_](https://github.com/owner/tool0)", preview)
-        for title in ("Inference runtimes", "Agent frameworks", "Vector databases"):
+        for title in update_readme.COMPARISON_TITLES.values():
             self.assertEqual(preview.count(f"### {title}\n"), 1)
+            self.assertIn(update_readme.category_link(title), preview)
         self.assertEqual(preview.count("```mermaid"), 1)
         self.assertEqual(preview.count("## Weekly discovery"), 1)
         self.assertIn("[Weekly discovery](#weekly-discovery)", preview)

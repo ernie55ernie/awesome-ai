@@ -92,6 +92,18 @@ CATEGORIES: dict[str, list[str]] = {
         '"retrieval-augmented generation" in:description stars:>500 fork:false archived:false',
         'topic:vector-database stars:>500 fork:false archived:false',
     ],
+    "LLM Evaluation": [
+        'topic:llm-evaluation stars:>100 fork:false archived:false',
+        '"llm evaluation" in:description stars:>100 fork:false archived:false',
+    ],
+    "LLM Observability": [
+        'topic:llm-observability stars:>100 fork:false archived:false',
+        '"llm observability" in:description stars:>100 fork:false archived:false',
+    ],
+    "LLM Guardrails & Safety Testing": [
+        'topic:llm-guardrails stars:>100 fork:false archived:false',
+        '"guardrails" "llm" in:description stars:>100 fork:false archived:false',
+    ],
     "MLOps & Data Engineering": [
         '"mlops" in:description stars:>500 fork:false archived:false',
         '"model serving" in:description stars:>500 fork:false archived:false',
@@ -139,6 +151,9 @@ COMPARISON_TITLES = {
     "Large Language Models (LLMs)": "Inference runtimes",
     "AI Agents & Frameworks": "Agent frameworks",
     "RAG & Vector Systems": "Vector databases",
+    "LLM Evaluation": "Evaluation tools",
+    "LLM Observability": "Tracing and monitoring",
+    "LLM Guardrails & Safety Testing": "Guardrails and safety tests",
 }
 
 # Mask the HTTP term before both action and framework checks. Keep modifiers
@@ -301,6 +316,18 @@ AGENT_REFERENCE = re.compile(
     rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )
 
+# Keep generic benchmarks, infrastructure monitoring and unrelated safety tools
+# out of the LLM categories. Require a task tied to a model or AI application.
+LLM_TARGET = (
+    r"(?:(?:llms?|(?:large )?language models?)"
+    r"(?:[- ](?:apps?|applications?|agents?|calls?|outputs?|responses?))?"
+    r"|rag(?: (?:pipelines?|systems?|apps?))?|ai agents?)"
+)
+GUARDRAIL_REMOVAL = re.compile(
+    r"\b(?:bypass(?:es|ing)?|disabl(?:e[sd]?|ing)|remov(?:e[sd]?|ing)|evad(?:e[sd]?|ing)) "
+    rf"(?:all )?(?:(?:the|your|any) )?(?:{LLM_TARGET}[- ])?guardrails?\b", re.I
+)
+
 # Require a description that supports the category for ambiguous search and seed matches.
 CATEGORY_SIGNALS = {
     "AI Agents & Frameworks": re.compile(
@@ -317,6 +344,22 @@ CATEGORY_SIGNALS = {
         r"(?:agentic|knowledge|vectorless|(?:reasoning|graph)[- ]based) rag|"
         r"(?:graph[- ]?)?rag (?:engine|framework|pipeline|server|system)s?|"
         r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
+    ),
+    "LLM Evaluation": re.compile(
+        rf"\b(?:{LLM_TARGET}[- ](?:evals?|evaluations?|benchmarks?|testing)|"
+        rf"(?:evaluat(?:es?|ing)|benchmark(?:s|ing)?|test(?:s|ing)?) (?:your )?{LLM_TARGET}|"
+        rf"(?:evals?|evaluations?|benchmarks?) (?:for|of) {LLM_TARGET})\b", re.I
+    ),
+    "LLM Observability": re.compile(
+        rf"\b(?:{LLM_TARGET}[- ](?:observability|tracing|monitoring)|ai observability|"
+        rf"(?:trac(?:es?|ing)|monitor(?:s|ing)?|instrument(?:s|ing)?) (?:your )?{LLM_TARGET}|"
+        rf"(?:observability|tracing|instrumentation) for {LLM_TARGET})\b", re.I
+    ),
+    "LLM Guardrails & Safety Testing": re.compile(
+        rf"\b(?:{LLM_TARGET}[- ](?:guardrails?|safety (?:checks?|tests?|testing)|"
+        r"vulnerability scanners?|red[- ]teaming|prompt injection detection)|"
+        rf"(?:guardrails?|safety (?:checks?|tests?|testing)) (?:for|to) {LLM_TARGET}|"
+        rf"red[- ]team(?:s|ing)? {LLM_TARGET})\b", re.I
     ),
     "MLOps & Data Engineering": re.compile(
         r"\b(?:mlops|llmops|model (?:serving|deployments?|monitoring|registry)|"
@@ -791,6 +834,9 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
 
 def matches_category(category: str, description: str) -> bool:
     signal = CATEGORY_SIGNALS.get(category)
+    if category == "LLM Guardrails & Safety Testing":
+        # Removing a safeguard is not evidence that a project provides one.
+        description = GUARDRAIL_REMOVAL.sub(".", description)
     if category == "AI Agents & Frameworks":
         description = HTTP_USER_AGENT.sub(".", description)
         description = AGENT_COMPOUND.sub(lambda match: match[0].replace("-", " "), description)
@@ -1008,6 +1054,7 @@ def weekly_discovery(
 def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
     """Use the same eligible entries and links as the ranked catalog."""
     tables = []
+    links = []
     for category, title in COMPARISON_TITLES.items():
         rows = []
         for repo in categories.get(category, []):
@@ -1022,6 +1069,7 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
             rows.append(f"| {row['use_case']} | {tool} | {row['first_test']} |")
         if len(rows) < 2:
             continue
+        links.append(category_link(title))
         tables.extend([
             f"### {title}",
             "",
@@ -1036,25 +1084,35 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
     return [
         "## Compare tools",
         "",
-        "Run the same experiment with two tools on your own data. To find more options, "
-        "search the [catalog](#contents) for tags such as `Local`, `GPU` or `RAG`.",
+        " · ".join(links),
+        "",
+        "Choose a goal and try the suggested experiment. When comparing tools for the same task, "
+        "keep the inputs and expected results fixed. Search the [catalog](#contents) "
+        "for tags such as `Local`, `RAG`, `Tracing` or `Guardrails`.",
+        "",
+        "For the return examples, use a fictional 30-day return policy and two mock orders. "
+        "Expect approval on day 14 and a refusal on day 45. Some scoring metrics require a judge model.",
         "",
         *tables,
         "### How the pieces fit together",
         "",
-        "A customer asks, “Can I return this order?” The agent retrieves the return policy "
-        "from a vector database and checks the purchase date through a Model Context Protocol "
-        "(MCP) tool. The model drafts a reply citing the policy.",
+        "A customer asks, “Can I return this order?” The agent retrieves the policy from a "
+        "vector database and checks access before calling a Model Context Protocol (MCP) tool. "
+        "Record timings for each step and redact personal data before exporting traces.",
         "",
         "```mermaid",
         "flowchart TD",
-        "    Q[Customer question] --> A[Agent workflow]",
-        "    A <-->|Prompts and responses| M[Model runtime]",
-        "    A <-->|Document search| V[Vector database]",
-        "    A <-->|Authorized order lookup| T[MCP tool]",
-        "    A --> G[Check the reply against both sources]",
-        "    G --> R[Reply or escalate]",
-        "    R -.-> E[Evaluate on sample questions]",
+        "    Q[Customer question] --> V[Agent retrieves return policy]",
+        "    V --> C{Order access allowed?}",
+        "    C -->|Yes| T[MCP order lookup]",
+        "    C -->|No| H[Escalate to a person]",
+        "    T --> M[Model drafts a reply]",
+        "    M --> G{Policy and format checks pass?}",
+        "    G -->|Yes| R[Send reply]",
+        "    G -->|No| H",
+        "    R -.-> O[Review redacted traces]",
+        "    H -.-> O",
+        "    O --> E[Replay failures as regression tests]",
         "```",
         "",
     ]

@@ -20,6 +20,18 @@ https://github.com/open-mmlab/mmdetection | Computer Vision
 
 A URL alone only fills the cache. Each category has ten slots. Eligible reviewed projects rank first, followed by automatic candidates. A nomination puts a project in consideration for the next daily refresh.
 
+### Choose a category for an LLM tool
+
+Pick the task a reader would try first, even if a project supports several.
+
+| Task | Category |
+| --- | --- |
+| Score answers against references or compare prompt versions on the same cases | [LLM Evaluation](README.md#llm-evaluation) |
+| Trace a request, diagnose latency or track response metrics over time | [LLM Observability](README.md#llm-observability) |
+| Enforce a rule on input, output or tool use, or test a model’s safeguards before release | [LLM Guardrails & Safety Testing](README.md#llm-guardrails--safety-testing) |
+
+Use synthetic examples such as mock orders and a fictional return policy. Keep personal data and live customer traces out of submissions. State whether a safety check runs during a request or in a separate test.
+
 ## Correct a listing or propose a reviewed entry
 
 Edit [data/curated.json](data/curated.json). Use the current GitHub `owner/repository` name as the key. A redirect from an old name stops the daily refresh for reviewed projects. These two existing entries show the options.
