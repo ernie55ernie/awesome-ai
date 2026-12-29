@@ -3232,6 +3232,30 @@ class DiscoveryTests(unittest.TestCase):
                 action = "Fine-tune your LLM" if category == tuning else "Generate synthetic data"
                 self.assertTrue(update_readme.matches_category(category, f"{description}. {action}."))
 
+    def test_training_actions_can_share_a_list_with_benchmarks(self):
+        tuning = "LLM Fine-Tuning & Post-Training"
+        synthetic = "Synthetic Data & Annotation"
+        for category, description, expected in (
+            (tuning, "Fine-tune LLMs, run benchmarks and deploy models", True),
+            (tuning, "Fine-tune LLMs, benchmark and deploy models", True),
+            (tuning, "Run benchmarks, fine-tune LLMs and deploy models", True),
+            (tuning, "Benchmark, fine-tune and deploy LLMs", True),
+            (tuning, "Benchmark, deploy and fine-tune LLMs", True),
+            (tuning, "Benchmark model outputs, then fine-tune an LLM", True),
+            (synthetic, "Generate synthetic data, compare benchmarks and train a model", True),
+            (synthetic, "Compare benchmarks, generate synthetic data and train a model", True),
+            (synthetic, "Compare model quality, then label datasets for ML", True),
+            (tuning, "Compare RAG tools, LLM fine-tuning frameworks and inference servers", False),
+            (tuning, "Benchmark LLM fine-tuning tools and deploy models", False),
+            (synthetic, "Compare synthetic data generation tools and train a model", False),
+            (tuning, "LLM fine-tuning tools, an empirical benchmark", False),
+            (tuning, "LLM fine-tuning frameworks: large-scale comparison", False),
+            (synthetic, "Data annotation tools, a comparative survey", False),
+            (synthetic, "Data annotation tools, empirical comparison", False),
+        ):
+            with self.subTest(description=description):
+                self.assertEqual(update_readme.matches_category(category, description), expected)
+
     def test_training_actions_are_distinct_from_dataset_purposes(self):
         for category, action, purpose in (
             (

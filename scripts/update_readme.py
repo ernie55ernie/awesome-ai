@@ -331,11 +331,12 @@ AGENT_REFERENCE = re.compile(
 
 # A new predicate can establish a separate capability. Keep infinitives
 # together in purpose phrases such as "a dataset to train and fine-tune LLMs".
+TRAINING_PREDICATE = r"(?:fine[- ]?tune|post[- ]?train|generate|annotate|label)"
 TRAINING_CLAUSE = re.compile(
     r"[.!?;\n]+\s*|\b(?:and|but) (?:also )?"
-    r"(?=(?:provides?|includes?|offers?|supports?|"
-    r"(?:fine[- ]?tune|post[- ]?train|generate|annotate|label)s)\b)", re.I
+    rf"(?=(?:provides?|includes?|offers?|supports?|{TRAINING_PREDICATE}s)\b)", re.I
 )
+TRAINING_ACTION_START = re.compile(rf"{TRAINING_PREDICATE}s?\b", re.I)
 STUDY_NOUN = r"(?:surveys?|benchmarks?|comparisons?)"
 DATASET_NOUN = r"(?:data[- ]?sets?|corpus|corpora)"
 # In "load a dataset of prompts and fine-tune an LLM", the dataset is
@@ -345,13 +346,17 @@ TRAINING_INPUT = re.compile(
 )
 TRAINING_REFERENCE = re.compile(
     rf"\b(?:{DATASET_NOUN} (?:(?:used|designed) )?(?:to|for|of)|"
-    r"(?:lists?|collections?) of|"
-    # "Compare tools" is a reference. "Compare and fine-tune LLMs" shares a target.
-    rf"(?:{STUDY_NOUN}|(?:survey|benchmark)ing|compar(?:es?|ing))(?! (?:and|but) ))\b", re.I
+    r"(?:lists?|collections?) of)\b", re.I
+)
+TRAINING_STUDY_PREFIX = re.compile(
+    rf"\b(?:{STUDY_NOUN}|(?:survey|benchmark)ing|compar(?:es?|ing))\b(?! (?:and|or|but) )", re.I
 )
 # A study title can follow the subject, as in "Annotation tools for NLP: a survey".
+# After a comma, distinguish titles from actions like "run benchmarks".
 TRAINING_STUDY_SUFFIX = re.compile(
-    rf"(?:^\s+|[:(,–—-]\s*(?:(?:an?|the) )?(?:[\w-]+ ){{0,2}}){STUDY_NOUN}\b", re.I
+    rf"(?:^\s+|[:(–—-]\s*(?:(?:an?|the) )?(?:[\w-]+ ){{0,2}}){STUDY_NOUN}\b|"
+    r",\s*(?:(?:an?|the) (?:[\w-]+ ){0,2}|(?:empirical|systematic|comparative) )?"
+    rf"{STUDY_NOUN}\b(?!,| (?:and|or|but) )", re.I
 )
 LANGUAGE_MODEL = r"(?:llms?|(?:large |small )?language models?)"
 TRAINING_TARGET = rf"(?:(?:an?|any|your|\d+\+?) )?(?:open(?:-source)? )?(?:agentic )?{LANGUAGE_MODEL}"
@@ -963,12 +968,19 @@ def matches_category(category: str, description: str) -> bool:
     if category in {"LLM Fine-Tuning & Post-Training", "Synthetic Data & Annotation"}:
         # Check references on either side of the capability. The match itself
         # can include a dataset as the object of an action ("Label datasets").
-        return any(
-            not TRAINING_REFERENCE.search(TRAINING_INPUT.sub("", clause[:match.start()]))
-            and not TRAINING_STUDY_SUFFIX.search(clause[match.end():])
-            for clause in TRAINING_CLAUSE.split(description)
-            for match in signal.finditer(clause)
-        )
+        for clause in TRAINING_CLAUSE.split(description):
+            for match in signal.finditer(clause):
+                prefix = TRAINING_INPUT.sub("", clause[:match.start()])
+                if TRAINING_REFERENCE.search(prefix) or TRAINING_STUDY_SUFFIX.search(clause[match.end():]):
+                    continue
+                # A verb starts its own action in "Benchmark, fine-tune and
+                # deploy LLMs". A noun can still be part of a list of tools
+                # under comparison, as in "Compare RAG, LLM fine-tuning tools".
+                if TRAINING_ACTION_START.match(match[0]):
+                    prefix = prefix.rpartition(",")[2]
+                if not TRAINING_STUDY_PREFIX.search(prefix):
+                    return True
+        return False
     if category == "LLM Guardrails & Safety Testing":
         # Mask only the removal phrase. Keep explicit detection or prevention
         # and any independent safety capability elsewhere in the description.
