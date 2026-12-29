@@ -6,7 +6,8 @@ Run from the repository root.
 
     python scripts/update_readme.py
 
-GitHub authentication is optional. Set GITHUB_TOKEN in your environment, or
+An anonymous refresh can pause once for up to an hour when GitHub's quota
+of 60 requests per hour runs out. To avoid that wait, set GITHUB_TOKEN or
 copy api_keys.template.json to api_keys.json at the repository root and
 replace the GITHUB_TOKEN placeholder in the copy. A nonempty environment
 value takes precedence. Git ignores the local api_keys.json file.
@@ -323,9 +324,21 @@ LLM_TARGET = (
     r"(?:[- ](?:apps?|applications?|agents?|calls?|outputs?|responses?))?"
     r"|rag(?: (?:pipelines?|systems?|apps?))?|ai agents?)"
 )
+# In "debug, evaluate, and monitor your LLM applications" the verbs share an object.
+# Allow a short verb list without skipping unrelated objects or sentences.
+EVALUATION_FOLLOWING_VERBS = (
+    r"(?:(?:, |,? (?:and|or) )(?:monitor(?:s|ing)?|compar(?:es?|ing)|"
+    r"debug(?:s|ging)?|trac(?:es?|ing)|optimi[sz](?:es?|ing))){0,2}"
+)
+GUARDRAIL_TERM = rf"(?:{LLM_TARGET}[- ])?guardrails?"
 GUARDRAIL_REMOVAL = re.compile(
-    r"\b(?:bypass(?:es|ing)?|disabl(?:e[sd]?|ing)|remov(?:e[sd]?|ing)|evad(?:e[sd]?|ing)) "
-    rf"(?:all )?(?:(?:the|your|any) )?(?:{LLM_TARGET}[- ])?guardrails?\b", re.I
+    r"\b(?P<defense>(?:(?:detect|prevent|block)(?:s|ing)?|stop(?:s|ping)?) "
+    r"(?:attempts? to |users? from )?)?"
+    r"(?:(?:without|no|bypass(?:es|ing)?|disabl(?:e[sd]?|ing)|remov(?:e[sd]?|ing)|"
+    r"evad(?:e[sd]?|ing)) (?:(?:all|the|your|any|built-in) ){0,3}"
+    rf"{GUARDRAIL_TERM}|{GUARDRAIL_TERM}[- ](?:bypass(?:es|ing)?|removal|"
+    r"(?:are )?(?:disabled|removed|bypassed))"
+    r"(?P<detection> (?:detection|prevention|detector))?)\b", re.I
 )
 
 # Require a description that supports the category for ambiguous search and seed matches.
@@ -347,13 +360,14 @@ CATEGORY_SIGNALS = {
     ),
     "LLM Evaluation": re.compile(
         rf"\b(?:{LLM_TARGET}[- ](?:evals?|evaluations?|benchmarks?|testing)|"
-        rf"(?:evaluat(?:es?|ing)|benchmark(?:s|ing)?|test(?:s|ing)?) (?:your )?{LLM_TARGET}|"
+        rf"(?:evaluat(?:es?|ing)|benchmark(?:s|ing)?|test(?:s|ing)?){EVALUATION_FOLLOWING_VERBS} "
+        rf"(?:your )?{LLM_TARGET}|"
         rf"(?:evals?|evaluations?|benchmarks?) (?:for|of) {LLM_TARGET})\b", re.I
     ),
     "LLM Observability": re.compile(
-        rf"\b(?:{LLM_TARGET}[- ](?:observability|tracing|monitoring)|ai observability|"
+        rf"\b(?:{LLM_TARGET}[- ](?:observability|tracing|monitoring)|"
         rf"(?:trac(?:es?|ing)|monitor(?:s|ing)?|instrument(?:s|ing)?) (?:your )?{LLM_TARGET}|"
-        rf"(?:observability|tracing|instrumentation) for {LLM_TARGET})\b", re.I
+        rf"(?:observability|tracing|instrumentation|monitoring) for (?:your )?{LLM_TARGET})\b", re.I
     ),
     "LLM Guardrails & Safety Testing": re.compile(
         rf"\b(?:{LLM_TARGET}[- ](?:guardrails?|safety (?:checks?|tests?|testing)|"
@@ -404,6 +418,17 @@ class GitHubRateLimitError(GitHubRequestError):
     """A GitHub rate limit could not be cleared within the retry budget."""
 
 
+class AnonymousQuotaReset(GitHubRateLimitError):
+    """An anonymous repository lookup must wait for the next hourly window."""
+
+    def __init__(self, delay: float):
+        self.delay = delay
+        super().__init__(
+            f"Anonymous GitHub quota exhausted for {delay:.0f}s. "
+            "Set GITHUB_TOKEN for a higher limit."
+        )
+
+
 def github_headers() -> dict[str, str]:
     headers = {
         "Accept": "application/vnd.github.v3+json",
@@ -432,7 +457,9 @@ def retry_after_seconds(value: str) -> float | None:
     return max(0, retry_at.timestamp() - time.time())
 
 
-def github_rate_limit_delay(response: requests.Response, attempt: int) -> float | None:
+def github_rate_limit_delay(
+    response: requests.Response, attempt: int, *, anonymous_lookup: bool = False
+) -> float | None:
     status = response.status_code
     exhausted = response.headers.get("X-RateLimit-Remaining") == "0"
     retry_after = response.headers.get("Retry-After", "")
@@ -445,7 +472,11 @@ def github_rate_limit_delay(response: requests.Response, attempt: int) -> float 
     delay = retry_after_seconds(retry_after)
     reset = response.headers.get("X-RateLimit-Reset", "")
     if exhausted and reset.isdecimal():
-        delay = max(delay or 0, int(reset) - time.time())
+        until_reset = int(reset) - time.time()
+        delay = max(delay or 0, until_reset)
+        # Only a confirmed hourly reset can extend the ordinary retry budget.
+        if anonymous_lookup and GITHUB_MAX_RETRY_DELAY < until_reset and delay <= 3600:
+            raise AnonymousQuotaReset(delay)
     if delay is None:
         return 60 * 2 ** (attempt - 1)
     return delay
@@ -498,7 +529,11 @@ def github_get(
             if response.status_code == 200:
                 return parse_github_response(response, search=search)
             reason = f"HTTP {response.status_code}"
-            rate_limit_delay = github_rate_limit_delay(response, attempt)
+            rate_limit_delay = github_rate_limit_delay(
+                response,
+                attempt,
+                anonymous_lookup=path.startswith("/repos/") and "Authorization" not in headers,
+            )
             if rate_limit_delay is not None:
                 error_type = GitHubRateLimitError
                 delay = max(backoff, rate_limit_delay)
@@ -513,6 +548,8 @@ def github_get(
             requests.exceptions.ChunkedEncodingError,
         ) as exc:
             reason = type(exc).__name__
+        except AnonymousQuotaReset:
+            raise
         except GitHubRequestError as exc:
             reason = str(exc)
 
@@ -835,8 +872,11 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
 def matches_category(category: str, description: str) -> bool:
     signal = CATEGORY_SIGNALS.get(category)
     if category == "LLM Guardrails & Safety Testing":
-        # Removing a safeguard is not evidence that a project provides one.
-        description = GUARDRAIL_REMOVAL.sub(".", description)
+        # Mask only the removal phrase. Keep explicit detection or prevention
+        # and any independent safety capability elsewhere in the description.
+        description = GUARDRAIL_REMOVAL.sub(
+            lambda m: m[0] if m["defense"] or m["detection"] else ".", description
+        )
     if category == "AI Agents & Frameworks":
         description = HTTP_USER_AGENT.sub(".", description)
         description = AGENT_COMPOUND.sub(lambda match: match[0].replace("-", " "), description)
@@ -1340,6 +1380,7 @@ def load_seed_candidates(
     alias_completeness: dict[str, tuple[bool, bool]] = {}
     fresh_redirects: dict[str, str] = {}
     nonpublic: set[str] = set()
+    waited_for_reset = False
     print("Fetching seed repositories...")
     for full_name, category in [*sources, *reviewed_categories.items()]:
         seed_key = full_name.casefold()
@@ -1348,9 +1389,17 @@ def load_seed_candidates(
 
         if seed_key not in fetched:
             owner, name = full_name.split("/")
-            fetched[seed_key] = fetch_github_repo_info(
-                owner, name, reviewed=seed_key in reviewed_categories
-            )
+            reviewed = seed_key in reviewed_categories
+            try:
+                fetched[seed_key] = fetch_github_repo_info(owner, name, reviewed=reviewed)
+            except AnonymousQuotaReset as exc:
+                # Resume this lookup once per refresh, keeping earlier direct checks intact.
+                if waited_for_reset:
+                    raise
+                waited_for_reset = True
+                print(f"{exc} Waiting to resume the refresh.", file=sys.stderr)
+                time.sleep(exc.delay)
+                fetched[seed_key] = fetch_github_repo_info(owner, name, reviewed=reviewed)
             time.sleep(1)
 
         repo = fetched[seed_key]

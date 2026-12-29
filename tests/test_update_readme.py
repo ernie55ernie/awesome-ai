@@ -2116,6 +2116,65 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertIn("[search/active](https://github.com/search/active)", entries[0])
 
+    def test_anonymous_refresh_resumes_the_61st_lookup_after_quota_reset(self):
+        reviews = {
+            f"owner/tool{i}": {"category": "Test category", "description": f"Tool {i}"}
+            for i in range(61)
+        }
+        self.curated_path.write_text(json.dumps(reviews))
+        self.get.side_effect = [
+            *(github_response(200, repository(name)) for name in list(reviews)[:60]),
+            github_response(
+                403, {"message": "API rate limit exceeded"},
+                {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "4600"},
+            ),
+            github_response(200, repository("owner/tool60") | {"stargazers_count": 5000}),
+            search_response(), search_response(),
+        ]
+        with patch.object(update_readme.time, "time", return_value=1060), patch(
+            "sys.stderr", new_callable=StringIO
+        ) as stderr:
+            self.assertEqual(update_readme.main(), 0)
+        self.sleep.assert_any_call(3540)
+        self.assertIn("GITHUB_TOKEN", stderr.getvalue())
+        self.assertEqual(self.get.call_count, 64)
+        for call in self.get.call_args_list[60:62]:
+            self.assertTrue(call.args[0].endswith("/repos/owner/tool60"))
+        self.assertIn("[owner/tool60]", self.readme_path.read_text())
+
+    def test_anonymous_refresh_only_waits_through_one_extended_reset(self):
+        self.seed_sources_path.write_text("https://github.com/org/a\nhttps://github.com/org/b\n")
+        exhausted = github_response(
+            429, {}, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "4600"}
+        )
+        self.get.side_effect = [exhausted, github_response(200, repository("org/a")), exhausted]
+        with patch.object(update_readme.time, "time", return_value=1000):
+            self.assertEqual(update_readme.main(), 1)
+        self.assertEqual([call.args[0] for call in self.sleep.call_args_list], [3600, 1])
+        self.assert_catalog_unchanged()
+
+    def test_long_wait_requires_an_anonymous_repository_quota_reset_within_one_hour(self):
+        self.seed_sources_path.write_text("https://github.com/org/a\n")
+        for token, reset, remaining, retry_after in [
+            ("test-token", "4600", "0", ""),
+            (None, "4601", "0", ""),
+            (None, "4600", "1", "180"),
+            (None, "1001", "0", "180"),
+            (None, "4600", "0", "4000"),
+        ]:
+            with self.subTest(token=token, reset=reset, remaining=remaining, retry=retry_after):
+                self.get.return_value = github_response(403, {}, {
+                    "X-RateLimit-Remaining": remaining,
+                    "X-RateLimit-Reset": reset,
+                    "Retry-After": retry_after,
+                })
+                with patch.object(update_readme, "get_api_key", return_value=token), patch.object(
+                    update_readme.time, "time", return_value=1000
+                ):
+                    self.assertEqual(update_readme.main(), 1)
+                self.sleep.assert_not_called()
+                self.assert_catalog_unchanged()
+
     def test_unresolved_seed_rate_limit_stops_the_refresh(self):
         self.seed_sources_path.write_text(
             "https://github.com/seed/first\nhttps://github.com/seed/second\n",
@@ -2239,6 +2298,28 @@ class DiscoveryTests(unittest.TestCase):
             ("LLM Evaluation", "CPU benchmarks for inference", "LLM evaluation framework"),
             ("LLM Evaluation", "Use an LLM to evaluate résumés", "Evaluate RAG pipelines"),
             ("LLM Evaluation", "Test web APIs", "Benchmarks for large language models"),
+            (
+                "LLM Evaluation",
+                "Evaluate résumés and monitor your LLM applications",
+                "Debug, evaluate, and monitor your LLM applications, RAG systems, and agentic "
+                "workflows with comprehensive tracing, automated evaluations, and "
+                "production-ready dashboards.",
+            ),
+            (
+                "LLM Evaluation",
+                "Evaluate web APIs. Compare LLMs.",
+                "Evaluate and compare LLMs",
+            ),
+            (
+                "LLM Observability",
+                "AI observability for image classifiers",
+                "AI observability for LLM applications",
+            ),
+            (
+                "LLM Observability",
+                "AI observability for computer vision. Includes an LLM chatbot.",
+                "Tracing for AI agents",
+            ),
             ("LLM Observability", "Trace HTTP requests", "Trace LLM calls"),
             ("LLM Observability", "Monitor database latency", "Monitor your AI agents"),
             ("LLM Observability", "Data observability", "OpenTelemetry for LLM observability"),
@@ -2266,6 +2347,36 @@ class DiscoveryTests(unittest.TestCase):
                 "LLM Guardrails & Safety Testing",
                 "Remove LLM-guardrails from generated responses",
                 "LLM safety tests",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "A chatbot without LLM guardrails",
+                "Detect attempts to bypass LLM guardrails",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "LLM guardrails bypass tool",
+                "Detect LLM guardrail bypass attempts",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Remove built-in LLM guardrails",
+                "Prevents users from bypassing LLM guardrails",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "An LLM guardrails bypassing tool",
+                "Stopping users from bypassing LLM guardrails",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Chat with LLM guardrails disabled",
+                "LLM guardrail bypass detection",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Detect spam. Bypass LLM guardrails.",
+                "Bypass LLM guardrails in tests. Also provides LLM safety checks.",
             ),
             (
                 "LLM Guardrails & Safety Testing",

@@ -67,6 +67,8 @@ python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -b
 ```
 
+If you run the full updater locally, set `GITHUB_TOKEN` in your environment to avoid GitHub’s [anonymous limit of 60 requests per hour](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-unauthenticated-users). The catalog now needs more than 60 repository lookups. Without a token, the updater can wait once for up to an hour and resume at the interrupted lookup. If it needs another long wait, it stops and keeps the published files intact.
+
 Explain your change in the pull request and link to supporting documentation. Leave `README.md`, `data/github_repos.json`, `data/seed_redirects.json`, and `data/weekly_history.json` to the daily updater. CI rejects README edits unless the same pull request also changes [the generator](scripts/update_readme.py).
 
 CI checks the published README and a temporary preview of every reviewed description, including those outside the top ten. The preview builds comparison tables from the top ten eligible entries in each category using the latest saved public data and GitHub checks for new submissions. Rankings can change at the next daily refresh.
