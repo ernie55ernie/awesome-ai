@@ -3215,6 +3215,78 @@ class DiscoveryTests(unittest.TestCase):
                 )
                 self.assertEqual(selected, [candidates[1]])
 
+    def test_training_tool_surveys_and_comparisons_need_an_independent_capability(self):
+        tuning = "LLM Fine-Tuning & Post-Training"
+        synthetic = "Synthetic Data & Annotation"
+        for category, description in (
+            (tuning, "LLM fine-tuning tools: a survey"),
+            (tuning, "LLM fine-tuning frameworks: a benchmark"),
+            (tuning, "LLM fine-tuning frameworks — an empirical comparison"),
+            (tuning, "Benchmarking LLM fine-tuning frameworks"),
+            (synthetic, "Data annotation tools for NLP: a survey"),
+            (synthetic, "Data annotation tools for NLP: a benchmark"),
+            (synthetic, "Compare data annotation tools"),
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(update_readme.matches_category(category, description))
+                action = "Fine-tune your LLM" if category == tuning else "Generate synthetic data"
+                self.assertTrue(update_readme.matches_category(category, f"{description}. {action}."))
+
+    def test_training_actions_are_distinct_from_dataset_purposes(self):
+        for category, action, purpose in (
+            (
+                "LLM Fine-Tuning & Post-Training",
+                "fine-tunes your LLM",
+                "A dataset to train and fine-tune LLMs",
+            ),
+            (
+                "Synthetic Data & Annotation",
+                "generates synthetic data",
+                "A dataset to train and generate synthetic data",
+            ),
+        ):
+            with self.subTest(category=category):
+                self.assertFalse(update_readme.matches_category(category, purpose))
+                description = f"This tool loads a dataset of conversations and {action}"
+                self.assertTrue(update_readme.matches_category(category, description))
+
+        for category, description in (
+            ("LLM Fine-Tuning & Post-Training", "Load a dataset of prompts and fine-tune an LLM"),
+            ("LLM Fine-Tuning & Post-Training", "Compare and fine-tune LLMs"),
+            ("Synthetic Data & Annotation", "Import a dataset of requests and generate synthetic data"),
+        ):
+            with self.subTest(description=description):
+                self.assertTrue(update_readme.matches_category(category, description))
+
+    def test_training_and_annotation_capabilities_in_project_descriptions(self):
+        tuning = "LLM Fine-Tuning & Post-Training"
+        synthetic = "Synthetic Data & Annotation"
+        for category, description, expected in (
+            # KTransformers and Label-fast descriptions from the catalog cache.
+            (
+                tuning,
+                "A Flexible Framework for Experiencing Heterogeneous LLM Inference/Fine-tune "
+                "Optimizations",
+                True,
+            ),
+            (tuning, "A framework for heterogeneous LLM inference optimizations", False),
+            (
+                synthetic,
+                "数据标注与分类工具 Label-Fast：离线多模态标注平台，PDF 混合标注可导出原版式标注 PDF"
+                "（逐行高亮 + 图/表/公式框），覆盖文本 NER/RE、图像框选、VQA、国标分类与 RoBERTa-CRF "
+                "训练。Offline multimodal annotation toolkit with annotated-PDF export.",
+                True,
+            ),
+            (synthetic, "Offline PDF annotation toolkit with annotated-PDF export", False),
+            (synthetic, "Generate synthetic examples", True),
+            (synthetic, "Generate synthetic training examples", True),
+            (synthetic, "A collection of synthetic training examples", False),
+            (synthetic, "Label data for machine learning", True),
+            (synthetic, "A multi-label data set for machine learning", False),
+        ):
+            with self.subTest(description=description):
+                self.assertEqual(update_readme.matches_category(category, description), expected)
+
     def test_agent_recipients_need_an_independent_capability(self):
         category = "AI Agents & Frameworks"
         for description in (

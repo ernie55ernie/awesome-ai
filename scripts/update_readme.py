@@ -329,13 +329,29 @@ AGENT_REFERENCE = re.compile(
     rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )
 
-# A survey can mention tools and separately provide one of its own.
+# A new predicate can establish a separate capability. Keep infinitives
+# together in purpose phrases such as "a dataset to train and fine-tune LLMs".
 TRAINING_CLAUSE = re.compile(
-    r"[.!?;\n]+\s*|\b(?:and|but) (?:also )?(?=provides?|includes?|offers?|supports?)", re.I
+    r"[.!?;\n]+\s*|\b(?:and|but) (?:also )?"
+    r"(?=(?:provides?|includes?|offers?|supports?|"
+    r"(?:fine[- ]?tune|post[- ]?train|generate|annotate|label)s)\b)", re.I
+)
+STUDY_NOUN = r"(?:surveys?|benchmarks?|comparisons?)"
+DATASET_NOUN = r"(?:data[- ]?sets?|corpus|corpora)"
+# In "load a dataset of prompts and fine-tune an LLM", the dataset is
+# an input. Only a standalone dataset description should block the action.
+TRAINING_INPUT = re.compile(
+    rf"\b(?:load|import|read|process|use)s? (?:a |the |your )?{DATASET_NOUN}\b", re.I
 )
 TRAINING_REFERENCE = re.compile(
-    r"\b(?:(?:data[- ]?sets?|corpus|corpora) (?:(?:used|designed) )?(?:to|for|of)|"
-    r"(?:surveys?|benchmarks?|lists?|comparisons?) (?:of|on|for|to|about|comparing))\b", re.I
+    rf"\b(?:{DATASET_NOUN} (?:(?:used|designed) )?(?:to|for|of)|"
+    r"(?:lists?|collections?) of|"
+    # "Compare tools" is a reference. "Compare and fine-tune LLMs" shares a target.
+    rf"(?:{STUDY_NOUN}|(?:survey|benchmark)ing|compar(?:es?|ing))(?! (?:and|but) ))\b", re.I
+)
+# A study title can follow the subject, as in "Annotation tools for NLP: a survey".
+TRAINING_STUDY_SUFFIX = re.compile(
+    rf"(?:^\s+|[:(,–—-]\s*(?:(?:an?|the) )?(?:[\w-]+ ){{0,2}}){STUDY_NOUN}\b", re.I
 )
 LANGUAGE_MODEL = r"(?:llms?|(?:large |small )?language models?)"
 TRAINING_TARGET = rf"(?:(?:an?|any|your|\d+\+?) )?(?:open(?:-source)? )?(?:agentic )?{LANGUAGE_MODEL}"
@@ -354,8 +370,9 @@ MODEL_TRAINING = (
     rf"(?:{LANGUAGE_MODEL}[- ]{TRAINING_TASK}|{TRAINING_TASK} (?:of |for )?{TRAINING_TARGET})"
 )
 TOOL_NOUN = r"(?:(?:framework|tool(?:kit)?|platform|pipeline|studio|gui|suite)s?|librar(?:y|ies))"
-SYNTHETIC_DATA = r"synthetic (?:training |instruction )?data(?:sets?)?"
-DATA_LABELING = r"data (?:labell?ing(?: and annotation)?|annotation)"
+SYNTHETIC_DATA = r"synthetic (?:training |instruction )?(?:data(?:sets?)?|examples?)"
+DATA_LABELING = r"(?:data labell?ing(?: and annotation)?|(?:data|multimodal) annotation)"
+ML_CONTEXT = r"(?:machine learning|ml|nlp|computer vision|model training)"
 
 # Keep generic benchmarks, infrastructure monitoring and unrelated safety tools
 # out of the LLM categories. Require a task tied to a model or AI application.
@@ -409,6 +426,7 @@ CATEGORY_SIGNALS = {
     ),
     "LLM Fine-Tuning & Post-Training": re.compile(
         rf"\b(?:{TRAINING_ACTION}|"
+        rf"{LANGUAGE_MODEL} inference\s*(?:/|and)\s*fine[- ]?tun(?:e|ing) optimi[sz]ations?|"
         rf"{LANGUAGE_MODEL}[- ]{TRAINING_TASK} {TOOL_NOUN}|"
         rf"{TRAINING_TASK} {TOOL_NOUN} for {TRAINING_TARGET}|"
         rf"(?:{TOOL_NOUN} for |supports? ){MODEL_TRAINING}|"
@@ -418,15 +436,15 @@ CATEGORY_SIGNALS = {
     "Synthetic Data & Annotation": re.compile(
         # Require generation or labeling capability. A fixed synthetic dataset
         # or a survey that mentions data generation alone is insufficient.
-        rf"\b(?:generat(?:es?|ing) {SYNTHETIC_DATA}|{SYNTHETIC_DATA} generators?|"
+        rf"\b(?:generat(?:es?|ing) (?:{SYNTHETIC_DATA}|training examples)|{SYNTHETIC_DATA} generators?|"
         rf"{SYNTHETIC_DATA} generation {TOOL_NOUN}|"
         rf"(?:^|{TOOL_NOUN} for |(?:powered|based|driven) ){SYNTHETIC_DATA} generation"
         r"(?=\.?$| [—-]| (?:for|with|using|via) )|"
         rf"{DATA_LABELING} (?:component )?{TOOL_NOUN}|{TOOL_NOUN} for {DATA_LABELING}|"
-        rf"annotation {TOOL_NOUN} for (?:machine learning|ml|nlp|computer vision)|"
+        rf"annotation {TOOL_NOUN} for {ML_CONTEXT}|"
         # "Multi-label dataset" describes a corpus. "Label datasets" is an action.
         r"(?:annotat(?:es?|ing)|(?<!-)(?<!multi )(?<!single )(?:(?:auto|pre|re)-)?label(?:s|l?ing)?) "
-        r"(?:training data|datasets?))\b", re.I
+        rf"(?:training (?:data|examples?)|datasets?|data for {ML_CONTEXT}))\b", re.I
     ),
     "LLM Evaluation": re.compile(
         rf"\b(?:{LLM_TARGET}[- ](?:evals?|evaluations?|benchmarks?|testing)|"
@@ -943,10 +961,11 @@ def matches_category(category: str, description: str) -> bool:
     if signal is None:
         return True
     if category in {"LLM Fine-Tuning & Post-Training", "Synthetic Data & Annotation"}:
-        # Check only the prefix of each match. In "Label datasets for ML",
-        # "datasets" is the object of the action, not a reference to a tool.
+        # Check references on either side of the capability. The match itself
+        # can include a dataset as the object of an action ("Label datasets").
         return any(
-            not TRAINING_REFERENCE.search(clause, 0, match.start())
+            not TRAINING_REFERENCE.search(TRAINING_INPUT.sub("", clause[:match.start()]))
+            and not TRAINING_STUDY_SUFFIX.search(clause[match.end():])
             for clause in TRAINING_CLAUSE.split(description)
             for match in signal.finditer(clause)
         )
