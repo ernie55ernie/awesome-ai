@@ -2391,6 +2391,30 @@ class DiscoveryTests(unittest.TestCase):
             ),
             (tuning, "LLM post-training benchmarks", "A library for LLM post-training"),
             (tuning, "Supports LLM post-training quantization", "Supports LLM post-training"),
+            (tuning, "A dataset to fine-tune LLMs", "Fine-tune a language model with LoRA"),
+            (tuning, "A benchmark to compare LLM fine-tuning tools", "Fine-tune an LLM"),
+            (
+                tuning,
+                "A dataset designed to fine-tune LLMs",
+                "A survey of LLMs that compares models and provides a framework for fine-tuning an LLM",
+            ),
+            (
+                tuning,
+                "A survey of LLM post-training frameworks",
+                "A framework for fine-tuning an LLM",
+            ),
+            (
+                tuning,
+                "A benchmark for LLM fine-tuning tools",
+                "A benchmark for LLM fine-tuning tools. Also fine-tunes LLMs.",
+            ),
+            (tuning, "A curated list of LLM fine-tuning tools", "Fine-tune and deploy LLMs"),
+            (
+                tuning,
+                "Fine-tune image classifiers and deploy LLMs",
+                "Easily fine-tune (SFT/RL), evaluate, and deploy Qwen, Gemma, or any open "
+                "agentic LLM/VLM!",
+            ),
             (synthetic, "Synthetic monitoring of websites", "Generate synthetic training data"),
             (
                 synthetic,
@@ -2401,6 +2425,28 @@ class DiscoveryTests(unittest.TestCase):
             (synthetic, "A tool for PDF annotation", "A platform for data labelling"),
             (synthetic, "A benchmark for synthetic data generation", "Tools for data annotation"),
             (synthetic, "A survey of synthetic data generation", "LLM-based synthetic data generation"),
+            (synthetic, "A multi-label dataset for image classification", "Label datasets for ML"),
+            (synthetic, "A noisy-label dataset", "Auto-label datasets with a model"),
+            (
+                synthetic,
+                "A benchmark for generating synthetic data with LLMs",
+                "Generate synthetic data with LLMs",
+            ),
+            (
+                synthetic,
+                "A survey of LLM-based synthetic data generation",
+                "A survey of LLM-based synthetic data generation. Generate synthetic data here.",
+            ),
+            (
+                synthetic,
+                "A benchmark for synthetic data generation tools",
+                "Synthetic data generation toolkit for LLMs",
+            ),
+            (
+                synthetic,
+                "A curated list of data annotation tools",
+                "Data annotation component library --provided as NPM packages",
+            ),
             (
                 synthetic,
                 "PDF annotation tool",

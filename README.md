@@ -131,11 +131,11 @@ Showing 5 of 70 new or returning projects since 2026-12-22, starting with the fe
 
 | Project | Category | What it does | Stars |
 | --- | --- | --- | ---: |
-| [syda-ai/syda](https://github.com/syda-ai/syda) | [Synthetic Data & Annotation](#synthetic-data--annotation) | AI-powered synthetic data generation — structured tables, unstructured documents, multi-provider LLM support, referential integrity, and code-gen… | 149 |
+| [opendatalab/labelU-Kit](https://github.com/opendatalab/labelU-Kit) | [Synthetic Data & Annotation](#synthetic-data--annotation) | Data annotation component library --provided as NPM packages | 169 |
 | [Red-Hat-AI-Innovation-Team/sdg_hub](https://github.com/Red-Hat-AI-Innovation-Team/sdg_hub) | [Synthetic Data & Annotation](#synthetic-data--annotation) | Synthetic Data Generation Toolkit for LLMs | 178 |
 | [booydar/babilong](https://github.com/booydar/babilong) | [LLM Evaluation](#llm-evaluation) | BABILong is a benchmark for LLM evaluation using the needle-in-a-haystack approach. | 260 |
 | [OpenBMB/UltraEval-Audio](https://github.com/OpenBMB/UltraEval-Audio) | [LLM Evaluation](#llm-evaluation) | Your faithful, impartial partner for audio evaluation — know yourself, know your rivals. 真实评测，知己知彼。A unified benchmark framework for ASR/TTS/Audio… | 335 |
-| [vllm-project/vime](https://github.com/vllm-project/vime) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | An LLM post-training framework with vLLM for RL Scaling | 523 |
+| [sherwinvishesh/SurrogateShield](https://github.com/sherwinvishesh/SurrogateShield) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | A privacy-first guardrail for LLMs and RAG pipelines. SurrogateShield detects, redacts, and reconstructs sensitive PII data on the fly while… | 1,031 |
 
 <details>
 <summary>Browse all 70 new or returning projects by category</summary>
@@ -160,10 +160,10 @@ Showing 5 of 70 new or returning projects since 2026-12-22, starting with the fe
 | [confident-ai/deepeval](https://github.com/confident-ai/deepeval) | [LLM Evaluation](#llm-evaluation) | Add model-based checks for answer relevance and other response qualities to Python test suites. | 20,535 |
 | [comet-ml/opik](https://github.com/comet-ml/opik) | [LLM Evaluation](#llm-evaluation) | Debug, evaluate, and monitor your LLM applications, RAG systems, and agentic workflows with comprehensive tracing, automated evaluations, and… | 23,741 |
 | [promptfoo/promptfoo](https://github.com/promptfoo/promptfoo) | [LLM Evaluation](#llm-evaluation) | Run the same test cases against different prompts or models and check the outputs with assertions in CI. | 28,984 |
-| [vllm-project/vime](https://github.com/vllm-project/vime) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | An LLM post-training framework with vLLM for RL Scaling | 523 |
 | [ARahim3/mlx-tune](https://github.com/ARahim3/mlx-tune) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | Fine-tune LLMs on your Mac with Apple Silicon. SFT, DPO, GRPO, Vision, TTS, STT, Embedding, and OCR fine-tuning — natively on MLX. Unsloth-compatible… | 1,506 |
 | [google/tunix](https://github.com/google/tunix) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | A Lightweight LLM Post-Training Library | 2,566 |
 | [h2oai/h2o-llmstudio](https://github.com/h2oai/h2o-llmstudio) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | H2O LLM Studio - a framework and no-code GUI for fine-tuning LLMs. Documentation: https://docs.h2o.ai/h2o-llmstudio/ | 5,200 |
+| [oumi-ai/oumi](https://github.com/oumi-ai/oumi) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | Easily fine-tune (SFT/RL), evaluate, and deploy Qwen, Gemma, or any open agentic LLM/VLM! | 9,457 |
 | [MakazhanAlpamys/Soup](https://github.com/MakazhanAlpamys/Soup) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | Fine-tune LLMs from one YAML. Layer streaming trains an 8B model on a 4 GB laptop GPU. | 11,423 |
 | [axolotl-ai-cloud/axolotl](https://github.com/axolotl-ai-cloud/axolotl) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | Configure the model, dataset and adapter settings for language model fine-tuning in a reusable YAML file. | 12,830 |
 | [modelscope/ms-swift](https://github.com/modelscope/ms-swift) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | ModelScope's open-source LLM training framework: fine-tune and post-train 1000+ LLMs, multimodal and MoE models with SFT, LoRA, RLHF, GRPO and… | 16,385 |
@@ -203,7 +203,7 @@ Showing 5 of 70 new or returning projects since 2026-12-22, starting with the fe
 | [pathwaycom/serviette](https://github.com/pathwaycom/serviette) | [RAG & Vector Systems](#rag--vector-systems) | A no-code RAG server that keeps answers in sync with your documents. Works with 8 vector databases. Built on Pathway. | 58,533 |
 | [infiniflow/ragflow](https://github.com/infiniflow/ragflow) | [RAG & Vector Systems](#rag--vector-systems) | Extract text and tables from documents and trace generated answers back to the source passages. | 96,330 |
 | [Farama-Foundation/PettingZoo](https://github.com/Farama-Foundation/PettingZoo) | [Reinforcement Learning](#reinforcement-learning) | Test multiple agents in cooperative or competitive environments where they take turns or act simultaneously. | 3,575 |
-| [syda-ai/syda](https://github.com/syda-ai/syda) | [Synthetic Data & Annotation](#synthetic-data--annotation) | AI-powered synthetic data generation — structured tables, unstructured documents, multi-provider LLM support, referential integrity, and code-gen… | 149 |
+| [opendatalab/labelU-Kit](https://github.com/opendatalab/labelU-Kit) | [Synthetic Data & Annotation](#synthetic-data--annotation) | Data annotation component library --provided as NPM packages | 169 |
 | [Red-Hat-AI-Innovation-Team/sdg_hub](https://github.com/Red-Hat-AI-Innovation-Team/sdg_hub) | [Synthetic Data & Annotation](#synthetic-data--annotation) | Synthetic Data Generation Toolkit for LLMs | 178 |
 | [InternScience/GraphGen](https://github.com/InternScience/GraphGen) | [Synthetic Data & Annotation](#synthetic-data--annotation) | GraphGen: Enhancing Supervised Fine-Tuning for LLMs with Knowledge-Driven Synthetic Data Generation | 1,245 |
 | [opendatalab/LabelLLM](https://github.com/opendatalab/LabelLLM) | [Synthetic Data & Annotation](#synthetic-data--annotation) | The Open-Source Data Annotation Platform | 1,301 |
@@ -321,10 +321,10 @@ Showing 5 of 70 new or returning projects since 2026-12-22, starting with the fe
 - [axolotl-ai-cloud/axolotl](https://github.com/axolotl-ai-cloud/axolotl) `Fine-tuning` `LoRA` `YAML` — Configure the model, dataset and adapter settings for language model fine-tuning in a reusable YAML file. `Python` · ⭐ 12,830 · forks 1,516 · updated 2026-12-28 · license Apache-2.0 · **Reviewed**
 - [modelscope/ms-swift](https://github.com/modelscope/ms-swift) — ModelScope's open-source LLM training framework: fine-tune and post-train 1000+ LLMs, multimodal and MoE models with SFT, LoRA, RLHF, GRPO and agentic RL on Megatron, Transformers, vLLM or SGLang — from a single GPU to multi-node clusters.(AAAI 2025). `Python` · ⭐ 16,385 · forks 1,909 · updated 2026-12-29 · license Apache-2.0
 - [MakazhanAlpamys/Soup](https://github.com/MakazhanAlpamys/Soup) — Fine-tune LLMs from one YAML. Layer streaming trains an 8B model on a 4 GB laptop GPU. `Python` · ⭐ 11,423 · forks 1,885 · updated 2026-12-25 · license Apache-2.0
+- [oumi-ai/oumi](https://github.com/oumi-ai/oumi) — Easily fine-tune (SFT/RL), evaluate, and deploy Qwen, Gemma, or any open agentic LLM/VLM! `Python` · ⭐ 9,457 · forks 818 · updated 2026-12-29 · license Apache-2.0
 - [h2oai/h2o-llmstudio](https://github.com/h2oai/h2o-llmstudio) — H2O LLM Studio - a framework and no-code GUI for fine-tuning LLMs. Documentation: https://docs.h2o.ai/h2o-llmstudio/ `Python` · ⭐ 5,200 · forks 563 · updated 2026-12-25 · license Apache-2.0
 - [google/tunix](https://github.com/google/tunix) — A Lightweight LLM Post-Training Library `Python` · ⭐ 2,566 · forks 403 · updated 2026-12-29 · license Apache-2.0
 - [ARahim3/mlx-tune](https://github.com/ARahim3/mlx-tune) — Fine-tune LLMs on your Mac with Apple Silicon. SFT, DPO, GRPO, Vision, TTS, STT, Embedding, and OCR fine-tuning — natively on MLX. Unsloth-compatible API. `Python` · ⭐ 1,506 · forks 102 · updated 2026-06-23 · license Apache-2.0
-- [vllm-project/vime](https://github.com/vllm-project/vime) — An LLM post-training framework with vLLM for RL Scaling `Python` · ⭐ 523 · forks 127 · updated 2026-12-29 · license Apache-2.0
 
 ## Synthetic Data & Annotation
 
@@ -337,7 +337,7 @@ Showing 5 of 70 new or returning projects since 2026-12-22, starting with the fe
 - [opendatalab/LabelLLM](https://github.com/opendatalab/LabelLLM) — The Open-Source Data Annotation Platform `TypeScript` · ⭐ 1,301 · forks 135 · updated 2026-07-02 · license Apache-2.0
 - [InternScience/GraphGen](https://github.com/InternScience/GraphGen) — GraphGen: Enhancing Supervised Fine-Tuning for LLMs with Knowledge-Driven Synthetic Data Generation `Python` · ⭐ 1,245 · forks 106 · updated 2026-12-17 · license Apache-2.0
 - [Red-Hat-AI-Innovation-Team/sdg_hub](https://github.com/Red-Hat-AI-Innovation-Team/sdg_hub) — Synthetic Data Generation Toolkit for LLMs `Python` · ⭐ 178 · forks 64 · updated 2026-12-09 · license Apache-2.0
-- [syda-ai/syda](https://github.com/syda-ai/syda) — AI-powered synthetic data generation — structured tables, unstructured documents, multi-provider LLM support, referential integrity, and code-gen mode for millions of rows `Python` · ⭐ 149 · forks 52 · updated 2026-12-29 · license MIT
+- [opendatalab/labelU-Kit](https://github.com/opendatalab/labelU-Kit) — Data annotation component library --provided as NPM packages `TypeScript` · ⭐ 169 · forks 50 · updated 2026-12-21 · license Apache-2.0
 
 ## LLM Evaluation
 

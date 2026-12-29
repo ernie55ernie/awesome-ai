@@ -329,10 +329,26 @@ AGENT_REFERENCE = re.compile(
     rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )
 
-# A training tool needs a model as its target. A dataset for fine-tuning or a
-# fine-tuned checkpoint can mention the same task without implementing it.
+# A survey can mention tools and separately provide one of its own.
+TRAINING_CLAUSE = re.compile(
+    r"[.!?;\n]+\s*|\b(?:and|but) (?:also )?(?=provides?|includes?|offers?|supports?)", re.I
+)
+TRAINING_REFERENCE = re.compile(
+    r"\b(?:(?:data[- ]?sets?|corpus|corpora) (?:(?:used|designed) )?(?:to|for|of)|"
+    r"(?:surveys?|benchmarks?|lists?|comparisons?) (?:of|on|for|to|about|comparing))\b", re.I
+)
 LANGUAGE_MODEL = r"(?:llms?|(?:large |small )?language models?)"
-TRAINING_TARGET = rf"(?:your |\d+\+? )?{LANGUAGE_MODEL}"
+TRAINING_TARGET = rf"(?:(?:an?|any|your|\d+\+?) )?(?:open(?:-source)? )?(?:agentic )?{LANGUAGE_MODEL}"
+TRAINING_VERB = r"(?:fine[- ]?tune|post[- ]?train)s?"
+# Allow a method abbreviation and adjacent verbs sharing a target, but do
+# not skip the first object in "fine-tune images and deploy LLMs".
+TRAINING_ACTION = (
+    rf"{TRAINING_VERB}(?: \([\w/+-]{{1,24}}\))?"
+    rf"(?:(?:, |,? (?:and|or) )(?:{TRAINING_VERB}|(?:build|deploy|evaluate|run|serve|test)s?)){{0,2}} "
+    # A list of model names can end in "or any ... LLM".
+    r"(?:(?:(?-i:[A-Z][\w-]*), ){1,3}(?:and|or) )?"
+    rf"{TRAINING_TARGET}"
+)
 TRAINING_TASK = r"(?:fine[- ]?tuning|post[- ]?training)"
 MODEL_TRAINING = (
     rf"(?:{LANGUAGE_MODEL}[- ]{TRAINING_TASK}|{TRAINING_TASK} (?:of |for )?{TRAINING_TARGET})"
@@ -392,7 +408,7 @@ CATEGORY_SIGNALS = {
         r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
     ),
     "LLM Fine-Tuning & Post-Training": re.compile(
-        rf"\b(?:(?:fine[- ]?tune|post[- ]?train)s? {TRAINING_TARGET}|"
+        rf"\b(?:{TRAINING_ACTION}|"
         rf"{LANGUAGE_MODEL}[- ]{TRAINING_TASK} {TOOL_NOUN}|"
         rf"{TRAINING_TASK} {TOOL_NOUN} for {TRAINING_TARGET}|"
         rf"(?:{TOOL_NOUN} for |supports? ){MODEL_TRAINING}|"
@@ -406,9 +422,11 @@ CATEGORY_SIGNALS = {
         rf"{SYNTHETIC_DATA} generation {TOOL_NOUN}|"
         rf"(?:^|{TOOL_NOUN} for |(?:powered|based|driven) ){SYNTHETIC_DATA} generation"
         r"(?=\.?$| [—-]| (?:for|with|using|via) )|"
-        rf"{DATA_LABELING} {TOOL_NOUN}|{TOOL_NOUN} for {DATA_LABELING}|"
+        rf"{DATA_LABELING} (?:component )?{TOOL_NOUN}|{TOOL_NOUN} for {DATA_LABELING}|"
         rf"annotation {TOOL_NOUN} for (?:machine learning|ml|nlp|computer vision)|"
-        r"(?:annotat(?:es?|ing)|label(?:s|l?ing)?) (?:training data|datasets?))\b", re.I
+        # "Multi-label dataset" describes a corpus. "Label datasets" is an action.
+        r"(?:annotat(?:es?|ing)|(?<!-)(?<!multi )(?<!single )(?:(?:auto|pre|re)-)?label(?:s|l?ing)?) "
+        r"(?:training data|datasets?))\b", re.I
     ),
     "LLM Evaluation": re.compile(
         rf"\b(?:{LLM_TARGET}[- ](?:evals?|evaluations?|benchmarks?|testing)|"
@@ -922,6 +940,16 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
 
 def matches_category(category: str, description: str) -> bool:
     signal = CATEGORY_SIGNALS.get(category)
+    if signal is None:
+        return True
+    if category in {"LLM Fine-Tuning & Post-Training", "Synthetic Data & Annotation"}:
+        # Check only the prefix of each match. In "Label datasets for ML",
+        # "datasets" is the object of the action, not a reference to a tool.
+        return any(
+            not TRAINING_REFERENCE.search(clause, 0, match.start())
+            for clause in TRAINING_CLAUSE.split(description)
+            for match in signal.finditer(clause)
+        )
     if category == "LLM Guardrails & Safety Testing":
         # Mask only the removal phrase. Keep explicit detection or prevention
         # and any independent safety capability elsewhere in the description.
@@ -944,7 +972,7 @@ def matches_category(category: str, description: str) -> bool:
         # Remove entire target lists. For a single reference, keep the prefix
         # because it may describe a separate capability.
         description = AGENT_REFERENCE.sub(r"\g<prefix> ", description)
-    return signal is None or bool(signal.search(description))
+    return bool(signal.search(description))
 
 
 def rank_category(
