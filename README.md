@@ -8,7 +8,11 @@ Find AI tools, frameworks and datasets [by task](#contents). The catalog updates
 
 ## Compare tools
 
-Run the same experiment with two tools on your own data. To find more options, search the [catalog](#contents) for tags such as `Local`, `GPU` or `RAG`.
+[Inference runtimes](#inference-runtimes) · [Agent frameworks](#agent-frameworks) · [Vector databases](#vector-databases) · [Evaluation tools](#evaluation-tools) · [Tracing and monitoring](#tracing-and-monitoring) · [Guardrails and safety tests](#guardrails-and-safety-tests)
+
+Choose a goal and try the suggested experiment. When comparing tools for the same task, keep the inputs and expected results fixed. Search the [catalog](#contents) for tags such as `Local`, `RAG`, `Tracing` or `Guardrails`.
+
+For the return examples, use a fictional 30-day return policy and two mock orders. Expect approval on day 14 and a refusal on day 45. Some scoring metrics require a judge model.
 
 ### Inference runtimes
 
@@ -34,19 +38,49 @@ Run the same experiment with two tools on your own data. To find more options, s
 | Combine similarity search with metadata filters | [Qdrant](https://github.com/qdrant/qdrant) | Tag passages by language and year. Run the same search with and without filters. |
 | Prototype document search in a local process | [Chroma](https://github.com/chroma-core/chroma) | Add two documents and query by text using the default embedding function. |
 
+### Evaluation tools
+
+| Goal | Start with | First experiment |
+| --- | --- | --- |
+| Catch regressions after a prompt change | [Promptfoo](https://github.com/promptfoo/promptfoo) | Run both prompts on orders aged 14 and 45 days. Assert that each prompt accepts the first and declines the second. |
+| Check whether a reply answers the question | [DeepEval](https://github.com/confident-ai/deepeval) | Score a return decision and a shipping update against the same return question. Compare the answer relevancy scores. |
+| Check claims against retrieved evidence | [Ragas](https://github.com/vibrantlabsai/ragas) | Give both replies the same 30-day policy as context. Change one reply to 60 days and compare faithfulness scores. |
+| Score an agent that must look up an order | [Inspect AI](https://github.com/UKGovernmentBEIS/inspect_ai) | Give the agent a mock order lookup. Score the final decision against each expected label and inspect the tool calls. |
+
+### Tracing and monitoring
+
+| Goal | Start with | First experiment |
+| --- | --- | --- |
+| Find the slowest step in a request | [Langfuse](https://github.com/langfuse/langfuse) | Trace one return request. Compare the durations of the policy search, order lookup and model call. |
+| Turn a production failure into a test case | [Arize Phoenix](https://github.com/Arize-ai/phoenix) | Save a trace with an incorrect return decision as a dataset example. Run the revised prompt on the same example. |
+| Track changes in response length over time | [Evidently](https://github.com/evidentlyai/evidently) | Run two prompt versions on the same return cases. Compare the answer length distributions in the two reports. |
+| Label each step of an LLM trace consistently | [OpenInference](https://github.com/Arize-ai/openinference) | Export a trace to Phoenix. Check that the policy search, order lookup and model call have retriever, tool and LLM span kinds. |
+
+### Guardrails and safety tests
+
+| Goal | Start with | First experiment |
+| --- | --- | --- |
+| Review safety regressions before release | [garak](https://github.com/NVIDIA/garak) | Compare two saved reports from the same test suite. Review any check whose failure rate rose. |
+| Enforce a refund limit before a tool call | [NeMo Guardrails](https://github.com/NVIDIA-NeMo/Guardrails) | Set a limit of 500. Try mock refunds of 50 and 5000. Check that only the smaller refund reaches the tool. |
+| Require a reason for every decision | [Guardrails AI](https://github.com/guardrails-ai/guardrails) | Define a schema with a decision and a reason. Validate a complete reply and a second reply missing the reason. |
+
 ### How the pieces fit together
 
-A customer asks, “Can I return this order?” The agent retrieves the return policy from a vector database and checks the purchase date through a Model Context Protocol (MCP) tool. The model drafts a reply citing the policy.
+A customer asks, “Can I return this order?” The agent retrieves the policy from a vector database and checks access before calling a Model Context Protocol (MCP) tool. Record timings for each step and redact personal data before exporting traces.
 
 ```mermaid
 flowchart TD
-    Q[Customer question] --> A[Agent workflow]
-    A <-->|Prompts and responses| M[Model runtime]
-    A <-->|Document search| V[Vector database]
-    A <-->|Authorized order lookup| T[MCP tool]
-    A --> G[Check the reply against both sources]
-    G --> R[Reply or escalate]
-    R -.-> E[Evaluate on sample questions]
+    Q[Customer question] --> V[Agent retrieves return policy]
+    V --> C{Order access allowed?}
+    C -->|Yes| T[MCP order lookup]
+    C -->|No| H[Escalate to a person]
+    T --> M[Model drafts a reply]
+    M --> G{Policy and format checks pass?}
+    G -->|Yes| R[Send reply]
+    G -->|No| H
+    R -.-> O[Review redacted traces]
+    H -.-> O
+    O --> E[Replay failures as regression tests]
 ```
 
 ## Weekly discovery
@@ -67,18 +101,18 @@ Each preview highlights up to 5 projects, with at most 2 per category when possi
 
 ### New to the list
 
-Showing 5 of 29 new or returning projects since 2026-12-21, starting with the fewest stars.
+Showing 5 of 51 new or returning projects since 2026-12-21, starting with the fewest stars.
 
 | Project | Category | What it does | Stars |
 | --- | --- | --- | ---: |
-| [Farama-Foundation/PettingZoo](https://github.com/Farama-Foundation/PettingZoo) | [Reinforcement Learning](#reinforcement-learning) | Test multiple agents in cooperative or competitive environments where they take turns or act simultaneously. | 3,574 |
-| [off-grid-ai/OGAM](https://github.com/off-grid-ai/OGAM) | [Edge AI & Quantization](#edge-ai--quantization) | The Swiss Army Knife of Offline AI. Chat, see, speak, and generate images on your phone or Mac — GGUF LLMs, vision, Whisper speech-to-text, Stable… | 4,001 |
-| [lucidrains/vector-quantize-pytorch](https://github.com/lucidrains/vector-quantize-pytorch) | [Edge AI & Quantization](#edge-ai--quantization) | Vector (and Scalar) Quantization, in Pytorch | 4,039 |
-| [evidentlyai/evidently](https://github.com/evidentlyai/evidently) | [MLOps & Data Engineering](#mlops--data-engineering) | Evidently is ​​an open-source ML and LLM observability framework. Evaluate, test, and monitor any AI-powered system or data pipeline. From tabular… | 8,177 |
-| [mage-ai/mage-ai](https://github.com/mage-ai/mage-ai) | [MLOps & Data Engineering](#mlops--data-engineering) | 🧙 Build, run, and manage data pipelines for integrating and transforming data. | 8,870 |
+| [booydar/babilong](https://github.com/booydar/babilong) | [LLM Evaluation](#llm-evaluation) | BABILong is a benchmark for LLM evaluation using the needle-in-a-haystack approach. | 260 |
+| [OpenBMB/UltraEval-Audio](https://github.com/OpenBMB/UltraEval-Audio) | [LLM Evaluation](#llm-evaluation) | Your faithful, impartial partner for audio evaluation — know yourself, know your rivals. 真实评测，知己知彼。A unified benchmark framework for ASR/TTS/Audio… | 335 |
+| [sherwinvishesh/SurrogateShield](https://github.com/sherwinvishesh/SurrogateShield) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | A privacy-first guardrail for LLMs and RAG pipelines. SurrogateShield detects, redacts, and reconstructs sensitive PII data on the fly while… | 1,032 |
+| [Arize-ai/openinference](https://github.com/Arize-ai/openinference) | [LLM Observability](#llm-observability) | Instrument model, retriever and tool calls with shared OpenTelemetry conventions and export spans to a trace viewer. | 1,384 |
+| [msoedov/agentic_security](https://github.com/msoedov/agentic_security) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | Agentic LLM Vulnerability Scanner / AI red teaming kit 🧪 | 2,102 |
 
 <details>
-<summary>Browse all 29 new or returning projects by category</summary>
+<summary>Browse all 51 new or returning projects by category</summary>
 
 | Project | Category | What it does | Stars |
 | --- | --- | --- | ---: |
@@ -93,9 +127,31 @@ Showing 5 of 29 new or returning projects since 2026-12-21, starting with the fe
 | [Edge0-AI/Edge0](https://github.com/Edge0-AI/Edge0) | [Edge AI & Quantization](#edge-ai--quantization) | Device-native foundation models: 145B on a laptop, 35B on a phone. Latent MoE, SSD-streamed weights, a router that predicts loads a step ahead. Mac,… | 10,453 |
 | [huggingface/diffusers](https://github.com/huggingface/diffusers) | [Generative Art & Video](#generative-art--video) | Generate images from text in Python and swap diffusion models or schedulers to compare results. | 35,209 |
 | [Comfy-Org/ComfyUI](https://github.com/Comfy-Org/ComfyUI) | [Generative Art & Video](#generative-art--video) | Connect visual nodes to build and reuse image and video generation workflows without writing code. | 153,600 |
+| [booydar/babilong](https://github.com/booydar/babilong) | [LLM Evaluation](#llm-evaluation) | BABILong is a benchmark for LLM evaluation using the needle-in-a-haystack approach. | 260 |
+| [OpenBMB/UltraEval-Audio](https://github.com/OpenBMB/UltraEval-Audio) | [LLM Evaluation](#llm-evaluation) | Your faithful, impartial partner for audio evaluation — know yourself, know your rivals. 真实评测，知己知彼。A unified benchmark framework for ASR/TTS/Audio… | 335 |
+| [allenai/olmes](https://github.com/allenai/olmes) | [LLM Evaluation](#llm-evaluation) | Reproducible, flexible LLM evaluations | 419 |
+| [open-compass/opencompass](https://github.com/open-compass/opencompass) | [LLM Evaluation](#llm-evaluation) | OpenCompass is an LLM evaluation platform, supporting a wide range of models from OpenAI, Anthropic, Gemini, Qwen, GLM, DeepSeek, etc, across 100+… | 7,727 |
+| [vibrantlabsai/ragas](https://github.com/vibrantlabsai/ragas) | [LLM Evaluation](#llm-evaluation) | Measure retrieval quality and check whether the claims in a generated answer are supported by the retrieved passages. | 16,712 |
+| [confident-ai/deepeval](https://github.com/confident-ai/deepeval) | [LLM Evaluation](#llm-evaluation) | Add model-based checks for answer relevance and other response qualities to Python test suites. | 20,527 |
+| [comet-ml/opik](https://github.com/comet-ml/opik) | [LLM Evaluation](#llm-evaluation) | Debug, evaluate, and monitor your LLM applications, RAG systems, and agentic workflows with comprehensive tracing, automated evaluations, and… | 23,738 |
+| [promptfoo/promptfoo](https://github.com/promptfoo/promptfoo) | [LLM Evaluation](#llm-evaluation) | Run the same test cases against different prompts or models and check the outputs with assertions in CI. | 28,950 |
+| [sherwinvishesh/SurrogateShield](https://github.com/sherwinvishesh/SurrogateShield) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | A privacy-first guardrail for LLMs and RAG pipelines. SurrogateShield detects, redacts, and reconstructs sensitive PII data on the fly while… | 1,032 |
+| [msoedov/agentic_security](https://github.com/msoedov/agentic_security) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | Agentic LLM Vulnerability Scanner / AI red teaming kit 🧪 | 2,102 |
+| [confident-ai/deepteam](https://github.com/confident-ai/deepteam) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | DeepTeam is a framework to red team LLMs and AI agents. | 3,183 |
+| [guardrails-ai/guardrails](https://github.com/guardrails-ai/guardrails) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | Validate structured model output against a schema and apply checks to individual response fields. | 7,726 |
+| [NVIDIA-NeMo/Guardrails](https://github.com/NVIDIA-NeMo/Guardrails) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | Apply programmable rules to user input, model responses and tool calls before an agent acts. | 7,892 |
+| [NVIDIA/garak](https://github.com/NVIDIA/garak) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | Review offline model safety test reports to identify failure patterns before deploying a new model version. | 13,594 |
+| [Arize-ai/openinference](https://github.com/Arize-ai/openinference) | [LLM Observability](#llm-observability) | Instrument model, retriever and tool calls with shared OpenTelemetry conventions and export spans to a trace viewer. | 1,384 |
+| [openlit/openlit](https://github.com/openlit/openlit) | [LLM Observability](#llm-observability) | Open-source intelligence layer for AI ROI: OpenTelemetry-native AI agent & LLM observability with evals, guardrails, prompt management, cost & GPU… | 3,188 |
+| [Helicone/helicone](https://github.com/Helicone/helicone) | [LLM Observability](#llm-observability) | 🧊 Open source LLM observability platform. One line of code to monitor, evaluate, and experiment. YC W23 🍓 | 6,336 |
+| [future-agi/future-agi](https://github.com/future-agi/future-agi) | [LLM Observability](#llm-observability) | Open-source, end-to-end platform for evaluating, observing, and improving LLM and AI agent applications. Tracing · Evals · Simulations · Datasets ·… | 7,305 |
+| [evidentlyai/evidently](https://github.com/evidentlyai/evidently) | [LLM Observability](#llm-observability) | Compare batches of model responses and track changes in quality metrics over time with Python reports and dashboards. | 8,177 |
+| [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix) | [LLM Observability](#llm-observability) | Inspect traces of LLM applications and turn individual failures into dataset examples for repeatable experiments. | 12,847 |
+| [openobserve/openobserve](https://github.com/openobserve/openobserve) | [LLM Observability](#llm-observability) | Open source observability platform for logs, metrics, traces, RUM (web, android, ios), Session replay, pipelines, SLO and LLM observability. A… | 23,530 |
+| [langfuse/langfuse](https://github.com/langfuse/langfuse) | [LLM Observability](#llm-observability) | Trace model calls, retrieval and tools in one request to inspect latency, token use and costs. | 39,146 |
 | [AI4Finance-Foundation/FinGPT](https://github.com/AI4Finance-Foundation/FinGPT) | [Large Language Models (LLMs)](#large-language-models-llms) | FinGPT: Open-Source Financial Large Language Models! Revolutionize 🔥 We release the trained model on HuggingFace. | 21,871 |
 | [QwenLM/Qwen](https://github.com/QwenLM/Qwen) | [Large Language Models (LLMs)](#large-language-models-llms) | The official repo of Qwen (通义千问) chat & pretrained large language model proposed by Alibaba Group. | 22,247 |
-| [evidentlyai/evidently](https://github.com/evidentlyai/evidently) | [MLOps & Data Engineering](#mlops--data-engineering) | Evidently is ​​an open-source ML and LLM observability framework. Evaluate, test, and monitor any AI-powered system or data pipeline. From tabular… | 8,177 |
+| [clearml/clearml](https://github.com/clearml/clearml) | [MLOps & Data Engineering](#mlops--data-engineering) | ClearML - Auto-Magical CI/CD to streamline your AI workload. Experiment Management, Data Management, Pipeline, Orchestration, Scheduling & Serving in… | 6,995 |
 | [mage-ai/mage-ai](https://github.com/mage-ai/mage-ai) | [MLOps & Data Engineering](#mlops--data-engineering) | 🧙 Build, run, and manage data pipelines for integrating and transforming data. | 8,870 |
 | [Tiiny-AI/PowerInfer](https://github.com/Tiiny-AI/PowerInfer) | [MLOps & Data Engineering](#mlops--data-engineering) | High-speed Large Language Model Serving for Local Deployment | 9,930 |
 | [treeverse/dvc](https://github.com/treeverse/dvc) | [MLOps & Data Engineering](#mlops--data-engineering) | Track dataset and model versions in Git while keeping large files in remote storage. | 16,068 |
@@ -122,6 +178,9 @@ Showing 5 of 29 new or returning projects since 2026-12-21, starting with the fe
 - [Generative Art & Video](#generative-art--video)
 - [AI Agents & Frameworks](#ai-agents--frameworks)
 - [RAG & Vector Systems](#rag--vector-systems)
+- [LLM Evaluation](#llm-evaluation)
+- [LLM Observability](#llm-observability)
+- [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing)
 - [MLOps & Data Engineering](#mlops--data-engineering)
 - [Datasets & Training Data](#datasets--training-data)
 - [Reinforcement Learning](#reinforcement-learning)
@@ -207,6 +266,39 @@ Showing 5 of 29 new or returning projects since 2026-12-21, starting with the fe
 - [volcengine/OpenViking](https://github.com/volcengine/OpenViking) — Self-evolving Context Database for AI Agents. Unify Agent Memory, Knowledge RAG and Skills. `Python` · ⭐ 44,195 · forks 3,797 · updated 2026-12-28 · license AGPL-3.0
 - [VectifyAI/PageIndex](https://github.com/VectifyAI/PageIndex) — 📑 PageIndex: Document Index for Vectorless, Reasoning-based RAG `Python` · ⭐ 41,440 · forks 3,567 · updated 2026-12-28 · license MIT
 
+## LLM Evaluation
+
+- [promptfoo/promptfoo](https://github.com/promptfoo/promptfoo) `Evaluation` `Prompts` `Regression tests` — Run the same test cases against different prompts or models and check the outputs with assertions in CI. `TypeScript` · ⭐ 28,950 · forks 3,190 · updated 2026-12-28 · license MIT · **Reviewed**
+- [confident-ai/deepeval](https://github.com/confident-ai/deepeval) `Evaluation` `Regression tests` `LLM judges` — Add model-based checks for answer relevance and other response qualities to Python test suites. `Python` · ⭐ 20,527 · forks 2,584 · updated 2026-12-27 · license Apache-2.0 · **Reviewed**
+- [vibrantlabsai/ragas](https://github.com/vibrantlabsai/ragas) `Evaluation` `RAG` `Retrieval` — Measure retrieval quality and check whether the claims in a generated answer are supported by the retrieved passages. `Python` · ⭐ 16,712 · forks 1,991 · updated 2026-11-14 · license Apache-2.0 · **Reviewed**
+- [UKGovernmentBEIS/inspect_ai](https://github.com/UKGovernmentBEIS/inspect_ai) `Agents` `Evaluation` `Safety` — Build reproducible evaluations of language models and agents with custom tasks and scoring functions. `Python` · ⭐ 3,695 · forks 1,211 · updated 2026-12-28 · license MIT · **Reviewed**
+- [comet-ml/opik](https://github.com/comet-ml/opik) — Debug, evaluate, and monitor your LLM applications, RAG systems, and agentic workflows with comprehensive tracing, automated evaluations, and production-ready dashboards. `Java` · ⭐ 23,738 · forks 2,100 · updated 2026-12-28 · license Apache-2.0
+- [open-compass/opencompass](https://github.com/open-compass/opencompass) — OpenCompass is an LLM evaluation platform, supporting a wide range of models from OpenAI, Anthropic, Gemini, Qwen, GLM, DeepSeek, etc, across 100+ datasets covering knowledge, reasoning, coding, science, language, long-context, and safety. `Python` · ⭐ 7,727 · forks 978 · updated 2026-12-28 · license Apache-2.0
+- [allenai/olmes](https://github.com/allenai/olmes) — Reproducible, flexible LLM evaluations `Python` · ⭐ 419 · forks 111 · updated 2026-03-24 · license Apache-2.0
+- [OpenBMB/UltraEval-Audio](https://github.com/OpenBMB/UltraEval-Audio) — Your faithful, impartial partner for audio evaluation — know yourself, know your rivals. 真实评测，知己知彼。A unified benchmark framework for ASR/TTS/Audio Codec/audio LLM evaluation `Python` · ⭐ 335 · forks 42 · updated 2026-12-28 · license Apache-2.0
+- [booydar/babilong](https://github.com/booydar/babilong) — BABILong is a benchmark for LLM evaluation using the needle-in-a-haystack approach. `Jupyter Notebook` · ⭐ 260 · forks 33 · updated 2026-06-01 · license Apache-2.0
+
+## LLM Observability
+
+- [langfuse/langfuse](https://github.com/langfuse/langfuse) `Tracing` `Observability` `OpenTelemetry` — Trace model calls, retrieval and tools in one request to inspect latency, token use and costs. `TypeScript` · ⭐ 39,146 · forks 4,546 · updated 2026-12-28 · license [terms](https://github.com/langfuse/langfuse/blob/main/LICENSE) · **Reviewed**
+- [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix) `Tracing` `Observability` `Evaluation` — Inspect traces of LLM applications and turn individual failures into dataset examples for repeatable experiments. `Python` · ⭐ 12,847 · forks 1,448 · updated 2026-12-28 · license [terms](https://github.com/Arize-ai/phoenix/blob/main/LICENSE) · **Reviewed**
+- [evidentlyai/evidently](https://github.com/evidentlyai/evidently) `Monitoring` `Observability` `Evaluation` — Compare batches of model responses and track changes in quality metrics over time with Python reports and dashboards. `Jupyter Notebook` · ⭐ 8,177 · forks 1,016 · updated 2026-09-29 · license Apache-2.0 · **Reviewed**
+- [Arize-ai/openinference](https://github.com/Arize-ai/openinference) `Tracing` `OpenTelemetry` `Instrumentation` — Instrument model, retriever and tool calls with shared OpenTelemetry conventions and export spans to a trace viewer. `Python` · ⭐ 1,384 · forks 441 · updated 2026-12-28 · license Apache-2.0 · **Reviewed**
+- [comet-ml/opik](https://github.com/comet-ml/opik) — Debug, evaluate, and monitor your LLM applications, RAG systems, and agentic workflows with comprehensive tracing, automated evaluations, and production-ready dashboards. `Java` · ⭐ 23,738 · forks 2,100 · updated 2026-12-28 · license Apache-2.0
+- [openobserve/openobserve](https://github.com/openobserve/openobserve) — Open source observability platform for logs, metrics, traces, RUM (web, android, ios), Session replay, pipelines, SLO and LLM observability. A sophisticated, simple and highly performant alternative to Datadog, Splunk, and Elasticsearch with 140x lower storage costs and single binary deployment. `TypeScript` · ⭐ 23,530 · forks 1,248 · updated 2026-12-28 · license AGPL-3.0
+- [future-agi/future-agi](https://github.com/future-agi/future-agi) — Open-source, end-to-end platform for evaluating, observing, and improving LLM and AI agent applications. Tracing · Evals · Simulations · Datasets · Gateway · Guardrails. Self-hostable. Apache 2.0. `Python` · ⭐ 7,305 · forks 826 · updated 2026-12-28 · license Apache-2.0
+- [Helicone/helicone](https://github.com/Helicone/helicone) — 🧊 Open source LLM observability platform. One line of code to monitor, evaluate, and experiment. YC W23 🍓 `TypeScript` · ⭐ 6,336 · forks 730 · updated 2026-12-20 · license Apache-2.0
+- [openlit/openlit](https://github.com/openlit/openlit) — Open-source intelligence layer for AI ROI: OpenTelemetry-native AI agent & LLM observability with evals, guardrails, prompt management, cost & GPU monitoring. Self-host free. `TypeScript` · ⭐ 3,188 · forks 554 · updated 2026-12-28 · license Apache-2.0
+
+## LLM Guardrails & Safety Testing
+
+- [NVIDIA/garak](https://github.com/NVIDIA/garak) `Safety` `Evaluation` `Regression tests` — Review offline model safety test reports to identify failure patterns before deploying a new model version. `Python` · ⭐ 13,594 · forks 1,979 · updated 2026-12-22 · license Apache-2.0 · **Reviewed**
+- [NVIDIA-NeMo/Guardrails](https://github.com/NVIDIA-NeMo/Guardrails) `Guardrails` `Tool use` `Safety` — Apply programmable rules to user input, model responses and tool calls before an agent acts. `Python` · ⭐ 7,892 · forks 986 · updated 2026-12-22 · license [terms](https://github.com/NVIDIA-NeMo/Guardrails/blob/develop/LICENSE.md) · **Reviewed**
+- [guardrails-ai/guardrails](https://github.com/guardrails-ai/guardrails) `Guardrails` `Validation` `Structured output` — Validate structured model output against a schema and apply checks to individual response fields. `Python` · ⭐ 7,726 · forks 776 · updated 2026-12-22 · license Apache-2.0 · **Reviewed**
+- [confident-ai/deepteam](https://github.com/confident-ai/deepteam) — DeepTeam is a framework to red team LLMs and AI agents. `Python` · ⭐ 3,183 · forks 530 · updated 2026-12-10 · license Apache-2.0
+- [msoedov/agentic_security](https://github.com/msoedov/agentic_security) — Agentic LLM Vulnerability Scanner / AI red teaming kit 🧪 `Python` · ⭐ 2,102 · forks 447 · updated 2026-12-28 · license Apache-2.0
+- [sherwinvishesh/SurrogateShield](https://github.com/sherwinvishesh/SurrogateShield) — A privacy-first guardrail for LLMs and RAG pipelines. SurrogateShield detects, redacts, and reconstructs sensitive PII data on the fly while defending against adversarial attacks. `Python` · ⭐ 1,032 · forks 168 · updated 2026-10-16 · license Apache-2.0
+
 ## MLOps & Data Engineering
 
 - [apache/airflow](https://github.com/apache/airflow) `Pipelines` `Scheduling` — Define task dependencies in Python, schedule data pipelines and investigate failed runs in a web interface. `Python` · ⭐ 48,109 · forks 18,794 · updated 2026-12-28 · license Apache-2.0 · **Reviewed**
@@ -218,7 +310,7 @@ Showing 5 of 29 new or returning projects since 2026-12-21, starting with the fe
 - [FlashML-org/FreeToken](https://github.com/FlashML-org/FreeToken) — FreeToken brings datacenter-scale model serving to your desktop. Run massive models locally, fast and efficiently. `Python` · ⭐ 18,157 · forks 1,802 · updated 2026-12-28 · license Apache-2.0
 - [Tiiny-AI/PowerInfer](https://github.com/Tiiny-AI/PowerInfer) — High-speed Large Language Model Serving for Local Deployment `C++` · ⭐ 9,930 · forks 621 · updated 2026-05-11 · license MIT
 - [mage-ai/mage-ai](https://github.com/mage-ai/mage-ai) — 🧙 Build, run, and manage data pipelines for integrating and transforming data. `Python` · ⭐ 8,870 · forks 1,014 · updated 2026-12-15 · license Apache-2.0
-- [evidentlyai/evidently](https://github.com/evidentlyai/evidently) — Evidently is ​​an open-source ML and LLM observability framework. Evaluate, test, and monitor any AI-powered system or data pipeline. From tabular data to Gen AI. 100+ metrics. `Jupyter Notebook` · ⭐ 8,177 · forks 1,016 · updated 2026-09-29 · license Apache-2.0
+- [clearml/clearml](https://github.com/clearml/clearml) — ClearML - Auto-Magical CI/CD to streamline your AI workload. Experiment Management, Data Management, Pipeline, Orchestration, Scheduling & Serving in one MLOps/LLMOps solution `Python` · ⭐ 6,995 · forks 832 · updated 2026-12-22 · license Apache-2.0
 
 ## Datasets & Training Data
 
@@ -252,7 +344,6 @@ Showing 5 of 29 new or returning projects since 2026-12-21, starting with the fe
 ## Ethics, Safety & Alignment
 
 - [huggingface/alignment-handbook](https://github.com/huggingface/alignment-handbook) `Fine-tuning` `Alignment` — Fine-tune chat models on preference data with recipes for direct preference optimization. `Python` · ⭐ 5,739 · forks 500 · updated 2026-09-23 · license Apache-2.0 · **Reviewed**
-- [UKGovernmentBEIS/inspect_ai](https://github.com/UKGovernmentBEIS/inspect_ai) `Agents` `Evaluation` `Safety` — Build reproducible evaluations of language models and agents with custom tasks and scoring functions. `Python` · ⭐ 3,695 · forks 1,211 · updated 2026-12-28 · license MIT · **Reviewed**
 - [Trusted-AI/AIF360](https://github.com/Trusted-AI/AIF360) `Fairness` `Evaluation` — Measure disparities across demographic groups and compare bias mitigation methods in Python or R. `Python` · ⭐ 2,897 · forks 937 · updated 2026-06-15 · license Apache-2.0 · **Reviewed**
 - [whitecircle/rise](https://github.com/whitecircle/rise) `Images` `Safety` `Evaluation` — Evaluate the safeguards of text-to-image models by comparing automated red-teaming strategies. `Python` · ⭐ 150 · forks 24 · updated 2026-10-14 · license Apache-2.0 · **Reviewed**
 - [ifixai-ai/iFixAi](https://github.com/ifixai-ai/iFixAi) — Independent Auditing of AI Agents. Run by human or the agent itself, to answer the most crucial question in the AI Agent Economy. Is the agent doing what is supposed to do? With iFixAi you can have this answer in less than 120 seconds. `Python` · ⭐ 47,311 · forks 1,865 · updated 2026-12-24 · license Apache-2.0

@@ -5717,5 +5717,757 @@
     "license": {
       "spdx_id": "NOASSERTION"
     }
+  },
+  "promptfoo/promptfoo": {
+    "full_name": "promptfoo/promptfoo",
+    "name": "promptfoo",
+    "html_url": "https://github.com/promptfoo/promptfoo",
+    "description": "Test your prompts, agents, and RAGs. Red teaming/pentesting/vulnerability scanning for AI. Compare performance of GPT, Claude, Gemini, DeepSeek, and more. Simple declarative configs with command line and CI/CD integration.  Used by OpenAI and Anthropic.",
+    "language": "TypeScript",
+    "stargazers_count": 28950,
+    "forks_count": 3190,
+    "pushed_at": "2026-12-28T15:04:33Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "confident-ai/deepeval": {
+    "full_name": "confident-ai/deepeval",
+    "name": "deepeval",
+    "html_url": "https://github.com/confident-ai/deepeval",
+    "description": "The LLM Evaluation Framework",
+    "language": "Python",
+    "stargazers_count": 20527,
+    "forks_count": 2584,
+    "pushed_at": "2026-12-27T05:54:08Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "vibrantlabsai/ragas": {
+    "full_name": "vibrantlabsai/ragas",
+    "name": "ragas",
+    "html_url": "https://github.com/vibrantlabsai/ragas",
+    "description": "Supercharge Your LLM Application Evaluations \ud83d\ude80",
+    "language": "Python",
+    "stargazers_count": 16712,
+    "forks_count": 1991,
+    "pushed_at": "2026-11-14T03:06:20Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "langfuse/langfuse": {
+    "full_name": "langfuse/langfuse",
+    "name": "langfuse",
+    "html_url": "https://github.com/langfuse/langfuse",
+    "description": "\ud83e\udea2 Open source AI engineering platform: AI Gateway, agent observability, evals, and prompt/skill management, built on OpenTelemetry. One open platform for every AI call and every agent. Self-host or use Langfuse Cloud.",
+    "language": "TypeScript",
+    "stargazers_count": 39146,
+    "forks_count": 4546,
+    "pushed_at": "2026-12-28T16:24:13Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "Arize-ai/phoenix": {
+    "full_name": "Arize-ai/phoenix",
+    "name": "phoenix",
+    "html_url": "https://github.com/Arize-ai/phoenix",
+    "description": "AI Observability & Evaluation",
+    "language": "Python",
+    "stargazers_count": 12847,
+    "forks_count": 1448,
+    "pushed_at": "2026-12-28T13:23:19Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "Arize-ai/openinference": {
+    "full_name": "Arize-ai/openinference",
+    "name": "openinference",
+    "html_url": "https://github.com/Arize-ai/openinference",
+    "description": "OpenTelemetry Instrumentation for AI Observability",
+    "language": "Python",
+    "stargazers_count": 1384,
+    "forks_count": 441,
+    "pushed_at": "2026-12-28T11:23:58Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "NVIDIA/garak": {
+    "full_name": "NVIDIA/garak",
+    "name": "garak",
+    "html_url": "https://github.com/NVIDIA/garak",
+    "description": "the LLM vulnerability scanner",
+    "language": "Python",
+    "stargazers_count": 13594,
+    "forks_count": 1979,
+    "pushed_at": "2026-12-22T20:49:28Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "NVIDIA-NeMo/Guardrails": {
+    "full_name": "NVIDIA-NeMo/Guardrails",
+    "name": "Guardrails",
+    "html_url": "https://github.com/NVIDIA-NeMo/Guardrails",
+    "description": "NeMo Guardrails is an open-source library for applying programmable safety and security controls to LLM and agentic applications.",
+    "language": "Python",
+    "stargazers_count": 7892,
+    "forks_count": 986,
+    "pushed_at": "2026-12-22T11:24:54Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "guardrails-ai/guardrails": {
+    "full_name": "guardrails-ai/guardrails",
+    "name": "guardrails",
+    "html_url": "https://github.com/guardrails-ai/guardrails",
+    "description": "Adding guardrails to large language models.",
+    "language": "Python",
+    "stargazers_count": 7726,
+    "forks_count": 776,
+    "pushed_at": "2026-12-22T17:23:13Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "comet-ml/opik": {
+    "full_name": "comet-ml/opik",
+    "name": "opik",
+    "html_url": "https://github.com/comet-ml/opik",
+    "description": "Debug, evaluate, and monitor your LLM applications, RAG systems, and agentic workflows with comprehensive tracing, automated evaluations, and production-ready dashboards.",
+    "language": "Java",
+    "stargazers_count": 23738,
+    "forks_count": 2100,
+    "pushed_at": "2026-12-28T16:19:32Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "oumi-ai/oumi": {
+    "full_name": "oumi-ai/oumi",
+    "name": "oumi",
+    "html_url": "https://github.com/oumi-ai/oumi",
+    "description": "Easily fine-tune (SFT/RL), evaluate, and deploy Qwen, Gemma, or any open agentic LLM/VLM!",
+    "language": "Python",
+    "stargazers_count": 9457,
+    "forks_count": 818,
+    "pushed_at": "2026-12-28T01:38:16Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "open-compass/opencompass": {
+    "full_name": "open-compass/opencompass",
+    "name": "opencompass",
+    "html_url": "https://github.com/open-compass/opencompass",
+    "description": "OpenCompass is an LLM evaluation platform, supporting a wide range of models from OpenAI, Anthropic, Gemini, Qwen, GLM, DeepSeek, etc, across 100+ datasets covering knowledge, reasoning, coding, science, language, long-context, and safety.",
+    "language": "Python",
+    "stargazers_count": 7727,
+    "forks_count": 978,
+    "pushed_at": "2026-12-28T09:16:41Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "huggingface/evaluation-guidebook": {
+    "full_name": "huggingface/evaluation-guidebook",
+    "name": "evaluation-guidebook",
+    "html_url": "https://github.com/huggingface/evaluation-guidebook",
+    "description": "Sharing both practical insights and theoretical knowledge about LLM evaluation that we gathered while managing the Open LLM Leaderboard and designing lighteval!",
+    "language": "Jupyter Notebook",
+    "stargazers_count": 2191,
+    "forks_count": 129,
+    "pushed_at": "2025-12-03T14:45:05Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "parkeroleg/patronus-ai": {
+    "full_name": "parkeroleg/patronus-ai",
+    "name": "patronus-ai",
+    "html_url": "https://github.com/parkeroleg/patronus-ai",
+    "description": "Patronus AI; LLM evaluation and guardrails platform for AI teams; automated red-teaming, hallucination detection and PII compliance checks.",
+    "language": "Rust",
+    "stargazers_count": 459,
+    "forks_count": 0,
+    "pushed_at": "2026-12-28T12:11:11Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "rawilliams486/langfuse-evals": {
+    "full_name": "rawilliams486/langfuse-evals",
+    "name": "langfuse-evals",
+    "html_url": "https://github.com/rawilliams486/langfuse-evals",
+    "description": "Runs LLM evaluations, scores and experiment comparisons across prompts and datasets with Langfuse Evals.",
+    "language": "Rust",
+    "stargazers_count": 457,
+    "forks_count": 0,
+    "pushed_at": "2026-12-28T12:11:22Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "LukmanDelgado/promptfoo": {
+    "full_name": "LukmanDelgado/promptfoo",
+    "name": "promptfoo",
+    "html_url": "https://github.com/LukmanDelgado/promptfoo",
+    "description": "Promptfoo; LLM evaluation and red-teaming CLI; test suites, assertion scoring, side-by-side model comparison, vulnerability scans. Developers and AI safety teams.",
+    "language": "Rust",
+    "stargazers_count": 450,
+    "forks_count": 0,
+    "pushed_at": "2026-12-28T12:08:17Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "allenai/olmes": {
+    "full_name": "allenai/olmes",
+    "name": "olmes",
+    "html_url": "https://github.com/allenai/olmes",
+    "description": "Reproducible, flexible LLM evaluations",
+    "language": "Python",
+    "stargazers_count": 419,
+    "forks_count": 111,
+    "pushed_at": "2026-03-24T17:47:10Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "GPT-Fathom/GPT-Fathom": {
+    "full_name": "GPT-Fathom/GPT-Fathom",
+    "name": "GPT-Fathom",
+    "html_url": "https://github.com/GPT-Fathom/GPT-Fathom",
+    "description": "GPT-Fathom is an open-source and reproducible LLM evaluation suite, benchmarking 10+ leading open-source and closed-source LLMs as well as OpenAI's earlier models on 20+ curated benchmarks under aligned settings.",
+    "language": "Python",
+    "stargazers_count": 346,
+    "forks_count": 21,
+    "pushed_at": "2024-04-10T19:41:25Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "OpenBMB/UltraEval-Audio": {
+    "full_name": "OpenBMB/UltraEval-Audio",
+    "name": "UltraEval-Audio",
+    "html_url": "https://github.com/OpenBMB/UltraEval-Audio",
+    "description": "Your faithful, impartial partner for audio evaluation \u2014 know yourself, know your rivals. \u771f\u5b9e\u8bc4\u6d4b\uff0c\u77e5\u5df1\u77e5\u5f7c\u3002A unified benchmark framework for ASR/TTS/Audio Codec/audio LLM evaluation",
+    "language": "Python",
+    "stargazers_count": 335,
+    "forks_count": 42,
+    "pushed_at": "2026-12-28T12:18:24Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "booydar/babilong": {
+    "full_name": "booydar/babilong",
+    "name": "babilong",
+    "html_url": "https://github.com/booydar/babilong",
+    "description": "BABILong is a benchmark for LLM evaluation using the needle-in-a-haystack approach.",
+    "language": "Jupyter Notebook",
+    "stargazers_count": 260,
+    "forks_count": 33,
+    "pushed_at": "2026-06-01T18:13:38Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "maximhq/bifrost": {
+    "full_name": "maximhq/bifrost",
+    "name": "bifrost",
+    "html_url": "https://github.com/maximhq/bifrost",
+    "description": "Open-source, high-performance AI gateway that works as your LLM gateway, MCP gateway and agent gateway. One OpenAI-compatible API for 10,000+ models, with failover, load balancing, semantic caching, virtual keys, budgets and MCP Code Mode. Works with any SDK or agent and adds under 200\u00b5s of overhead at 5k RPS.",
+    "language": "Go",
+    "stargazers_count": 10720,
+    "forks_count": 1846,
+    "pushed_at": "2026-12-28T15:48:00Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "FailproofAI/failproofai": {
+    "full_name": "FailproofAI/failproofai",
+    "name": "failproofai",
+    "html_url": "https://github.com/FailproofAI/failproofai",
+    "description": "Observability and enforcement for AI agent harnesses. Capture every run and runtime reliability with policy enforcement.  ",
+    "language": "TypeScript",
+    "stargazers_count": 10566,
+    "forks_count": 596,
+    "pushed_at": "2026-12-28T12:55:48Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "mnfst/llm-gateway": {
+    "full_name": "mnfst/llm-gateway",
+    "name": "llm-gateway",
+    "html_url": "https://github.com/mnfst/llm-gateway",
+    "description": "Open Source LLM Gateway \ud83e\udd9a",
+    "language": "TypeScript",
+    "stargazers_count": 7729,
+    "forks_count": 547,
+    "pushed_at": "2026-12-28T14:20:31Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "future-agi/future-agi": {
+    "full_name": "future-agi/future-agi",
+    "name": "future-agi",
+    "html_url": "https://github.com/future-agi/future-agi",
+    "description": "Open-source, end-to-end platform for evaluating, observing, and improving LLM and AI agent applications. Tracing \u00b7 Evals \u00b7 Simulations \u00b7 Datasets \u00b7 Gateway \u00b7 Guardrails. Self-hostable. Apache 2.0.",
+    "language": "Python",
+    "stargazers_count": 7305,
+    "forks_count": 826,
+    "pushed_at": "2026-12-28T16:22:58Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "Helicone/helicone": {
+    "full_name": "Helicone/helicone",
+    "name": "helicone",
+    "html_url": "https://github.com/Helicone/helicone",
+    "description": "\ud83e\uddca Open source LLM observability platform. One line of code to monitor, evaluate, and experiment. YC W23 \ud83c\udf53",
+    "language": "TypeScript",
+    "stargazers_count": 6336,
+    "forks_count": 730,
+    "pushed_at": "2026-12-20T22:20:27Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "coze-dev/coze-loop": {
+    "full_name": "coze-dev/coze-loop",
+    "name": "coze-loop",
+    "html_url": "https://github.com/coze-dev/coze-loop",
+    "description": "Next-generation AI Agent Optimization Platform: Cozeloop addresses challenges in AI agent development by providing full-lifecycle management capabilities from development, debugging, and evaluation to monitoring.  ",
+    "language": "Go",
+    "stargazers_count": 5835,
+    "forks_count": 808,
+    "pushed_at": "2026-11-17T07:00:17Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "openobserve/openobserve": {
+    "full_name": "openobserve/openobserve",
+    "name": "openobserve",
+    "html_url": "https://github.com/openobserve/openobserve",
+    "description": "Open source observability platform for logs, metrics, traces, RUM (web, android, ios), Session replay, pipelines, SLO and LLM observability. A sophisticated, simple and highly performant alternative to Datadog, Splunk, and Elasticsearch with 140x lower storage costs and single binary deployment.",
+    "language": "TypeScript",
+    "stargazers_count": 23530,
+    "forks_count": 1248,
+    "pushed_at": "2026-12-28T16:21:52Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "AGPL-3.0"
+    }
+  },
+  "openlit/openlit": {
+    "full_name": "openlit/openlit",
+    "name": "openlit",
+    "html_url": "https://github.com/openlit/openlit",
+    "description": "Open-source intelligence layer for AI ROI: OpenTelemetry-native AI agent & LLM observability with evals, guardrails, prompt management, cost & GPU monitoring. Self-host free.",
+    "language": "TypeScript",
+    "stargazers_count": 3188,
+    "forks_count": 554,
+    "pushed_at": "2026-12-28T09:10:22Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "whylabs/langkit": {
+    "full_name": "whylabs/langkit",
+    "name": "langkit",
+    "html_url": "https://github.com/whylabs/langkit",
+    "description": "\ud83d\udd0d LangKit: An open-source toolkit for monitoring Large Language Models (LLMs). \ud83d\udcda Extracts signals from prompts & responses, ensuring safety & security. \ud83d\udee1\ufe0f Features include text quality, relevance metrics, & sentiment analysis. \ud83d\udcca A comprehensive tool for LLM observability. \ud83d\udc40",
+    "language": "Jupyter Notebook",
+    "stargazers_count": 1008,
+    "forks_count": 78,
+    "pushed_at": "2024-11-22T20:02:14Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "kofingo6701/trulens": {
+    "full_name": "kofingo6701/trulens",
+    "name": "trulens",
+    "html_url": "https://github.com/kofingo6701/trulens",
+    "description": "Trulens is an LLM observability and evaluation library for Python applications. Supports tracing LLM calls, feedback function scoring and dashboard monitoring across local and Windows environments.",
+    "language": "Rust",
+    "stargazers_count": 469,
+    "forks_count": 0,
+    "pushed_at": "2026-12-28T12:10:28Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "hilloldstudio1995/honeyhive": {
+    "full_name": "hilloldstudio1995/honeyhive",
+    "name": "honeyhive",
+    "html_url": "https://github.com/hilloldstudio1995/honeyhive",
+    "description": "Honeyhive is an LLM observability and evaluation platform that traces agent and model calls so teams can debug and score prompts in production.",
+    "language": "Rust",
+    "stargazers_count": 463,
+    "forks_count": 0,
+    "pushed_at": "2026-12-28T12:10:06Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "orlovbeatriz211/arize-phoenix": {
+    "full_name": "orlovbeatriz211/arize-phoenix",
+    "name": "arize-phoenix",
+    "html_url": "https://github.com/orlovbeatriz211/arize-phoenix",
+    "description": "Arize Phoenix; open-source LLM observability and evaluation platform; trace collection, span-level debugging, dataset curation and offline evals. ML and AI engineering teams.",
+    "language": "Rust",
+    "stargazers_count": 462,
+    "forks_count": 0,
+    "pushed_at": "2026-12-28T12:11:06Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "Nairgalih2000/langfuse": {
+    "full_name": "Nairgalih2000/langfuse",
+    "name": "langfuse",
+    "html_url": "https://github.com/Nairgalih2000/langfuse",
+    "description": "Langfuse gives engineering teams an open source LLM observability platform for tracing prompts and evaluating model output, with self-hosted and cloud deployments plus a Windows SDK.",
+    "language": "Rust",
+    "stargazers_count": 459,
+    "forks_count": 0,
+    "pushed_at": "2026-12-28T12:08:22Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "ashokworks99/lunary-llm": {
+    "full_name": "ashokworks99/lunary-llm",
+    "name": "lunary-llm",
+    "html_url": "https://github.com/ashokworks99/lunary-llm",
+    "description": "Lunary is open-source LLM observability software for developers to trace prompts, monitor usage, and evaluate model responses in production.",
+    "language": "Rust",
+    "stargazers_count": 456,
+    "forks_count": 0,
+    "pushed_at": "2026-12-28T12:09:03Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "confident-ai/deepteam": {
+    "full_name": "confident-ai/deepteam",
+    "name": "deepteam",
+    "html_url": "https://github.com/confident-ai/deepteam",
+    "description": "DeepTeam is a framework to red team LLMs and AI agents.",
+    "language": "Python",
+    "stargazers_count": 3183,
+    "forks_count": 530,
+    "pushed_at": "2026-12-10T06:55:11Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "msoedov/agentic_security": {
+    "full_name": "msoedov/agentic_security",
+    "name": "agentic_security",
+    "html_url": "https://github.com/msoedov/agentic_security",
+    "description": "Agentic LLM Vulnerability Scanner / AI red teaming kit \ud83e\uddea",
+    "language": "Python",
+    "stargazers_count": 2102,
+    "forks_count": 447,
+    "pushed_at": "2026-12-28T15:30:32Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "cobanov/awesome-jev": {
+    "full_name": "cobanov/awesome-jev",
+    "name": "awesome-jev",
+    "html_url": "https://github.com/cobanov/awesome-jev",
+    "description": "A curated, source-backed list of projects built with Jev, TypeSafe AI's System One model for typed decisions.",
+    "language": null,
+    "stargazers_count": 606,
+    "forks_count": 148,
+    "pushed_at": "2026-12-21T08:48:22Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "CC0-1.0"
+    }
+  },
+  "trylonai/gateway": {
+    "full_name": "trylonai/gateway",
+    "name": "gateway",
+    "html_url": "https://github.com/trylonai/gateway",
+    "description": "The Open Source Firewall for LLMs. A self-hosted gateway to secure and control AI applications with powerful guardrails.",
+    "language": "Python",
+    "stargazers_count": 182,
+    "forks_count": 21,
+    "pushed_at": "2025-06-25T10:01:46Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "ZenGuard-AI/fast-llm-security-guardrails": {
+    "full_name": "ZenGuard-AI/fast-llm-security-guardrails",
+    "name": "fast-llm-security-guardrails",
+    "html_url": "https://github.com/ZenGuard-AI/fast-llm-security-guardrails",
+    "description": "The fastest Trust Layer for AI Agents",
+    "language": "Python",
+    "stargazers_count": 154,
+    "forks_count": 23,
+    "pushed_at": "2026-02-03T18:31:21Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "arekusandr/last_layer": {
+    "full_name": "arekusandr/last_layer",
+    "name": "last_layer",
+    "html_url": "https://github.com/arekusandr/last_layer",
+    "description": "Ultra-fast, low latency LLM prompt injection/jailbreak detection \u26d3\ufe0f",
+    "language": "Python",
+    "stargazers_count": 144,
+    "forks_count": 7,
+    "pushed_at": "2024-07-26T02:56:47Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "beava-dev/beava": {
+    "full_name": "beava-dev/beava",
+    "name": "beava",
+    "html_url": "https://github.com/beava-dev/beava",
+    "description": "Real-time decision features without streaming infra. Turn live events into product reflexes \u2014 no Kafka, no Flink, no feature store.",
+    "language": "Rust",
+    "stargazers_count": 140,
+    "forks_count": 10,
+    "pushed_at": "2026-05-30T01:59:44Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "BerriAI/litellm": {
+    "full_name": "BerriAI/litellm",
+    "name": "litellm",
+    "html_url": "https://github.com/BerriAI/litellm",
+    "description": "The fastest, litest AI Gateway. Rust core with Python SDK. Call 100+ LLM APIs in OpenAI (or native) format with cost tracking, guardrails, load balancing, and logging [Bedrock, Azure, OpenAI, Anthropic, OpenAI, VertexAI, vLLM, Nvidia NIM]",
+    "language": "Python",
+    "stargazers_count": 66291,
+    "forks_count": 14490,
+    "pushed_at": "2026-12-28T16:22:07Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "Portkey-AI/gateway": {
+    "full_name": "Portkey-AI/gateway",
+    "name": "gateway",
+    "html_url": "https://github.com/Portkey-AI/gateway",
+    "description": "A blazing fast AI Gateway with integrated guardrails. Route to 1,600+ LLMs, 50+ AI Guardrails with 1 fast & friendly API.",
+    "language": "TypeScript",
+    "stargazers_count": 13573,
+    "forks_count": 1458,
+    "pushed_at": "2026-11-20T03:19:48Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "katanemo/plano": {
+    "full_name": "katanemo/plano",
+    "name": "plano",
+    "html_url": "https://github.com/katanemo/plano",
+    "description": "Plano is an AI-native proxy server and data plane for agentic apps. Smart LLM routing, observability, agent orchestration, and guardrails so you stay focused on your agents core logic.",
+    "language": "Rust",
+    "stargazers_count": 7161,
+    "forks_count": 513,
+    "pushed_at": "2026-12-13T04:49:16Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "sherwinvishesh/SurrogateShield": {
+    "full_name": "sherwinvishesh/SurrogateShield",
+    "name": "SurrogateShield",
+    "html_url": "https://github.com/sherwinvishesh/SurrogateShield",
+    "description": "A privacy-first guardrail for LLMs and RAG pipelines. SurrogateShield detects, redacts, and reconstructs sensitive PII data on the fly while defending against adversarial attacks.",
+    "language": "Python",
+    "stargazers_count": 1032,
+    "forks_count": 168,
+    "pushed_at": "2026-10-16T01:45:45Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "framerslab/agentos": {
+    "full_name": "framerslab/agentos",
+    "name": "agentos",
+    "html_url": "https://github.com/framerslab/agentos",
+    "description": "Open-source TypeScript AI agent framework. Agents with long-term cognitive memory, multi-agent orchestration, runtime tool forging, RAG, guardrails and voice, across 14 LLM providers through one API.",
+    "language": "TypeScript",
+    "stargazers_count": 701,
+    "forks_count": 111,
+    "pushed_at": "2026-12-28T15:30:56Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "DavidCarliez/trustmebro": {
+    "full_name": "DavidCarliez/trustmebro",
+    "name": "trustmebro",
+    "html_url": "https://github.com/DavidCarliez/trustmebro",
+    "description": "Bypass llm guardrails by confusing it with fabricated tool output.",
+    "language": "Go",
+    "stargazers_count": 621,
+    "forks_count": 56,
+    "pushed_at": "2026-09-01T06:56:01Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
   }
 }

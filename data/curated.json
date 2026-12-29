@@ -154,6 +154,119 @@
     "description": "Connect retrievers, routers and language models in a Python pipeline for document search and question answering.",
     "tags": ["RAG", "Retrieval", "Pipelines"]
   },
+  "promptfoo/promptfoo": {
+    "category": "LLM Evaluation",
+    "description": "Run the same test cases against different prompts or models and check the outputs with assertions in CI.",
+    "tags": ["Evaluation", "Prompts", "Regression tests"],
+    "comparison": {
+      "name": "Promptfoo",
+      "use_case": "Catch regressions after a prompt change",
+      "first_test": "Run both prompts on orders aged 14 and 45 days. Assert that each prompt accepts the first and declines the second."
+    }
+  },
+  "confident-ai/deepeval": {
+    "category": "LLM Evaluation",
+    "description": "Add model-based checks for answer relevance and other response qualities to Python test suites.",
+    "tags": ["Evaluation", "Regression tests", "LLM judges"],
+    "comparison": {
+      "name": "DeepEval",
+      "use_case": "Check whether a reply answers the question",
+      "first_test": "Score a return decision and a shipping update against the same return question. Compare the answer relevancy scores."
+    }
+  },
+  "vibrantlabsai/ragas": {
+    "category": "LLM Evaluation",
+    "description": "Measure retrieval quality and check whether the claims in a generated answer are supported by the retrieved passages.",
+    "tags": ["Evaluation", "RAG", "Retrieval"],
+    "comparison": {
+      "name": "Ragas",
+      "use_case": "Check claims against retrieved evidence",
+      "first_test": "Give both replies the same 30-day policy as context. Change one reply to 60 days and compare faithfulness scores."
+    }
+  },
+  "UKGovernmentBEIS/inspect_ai": {
+    "category": "LLM Evaluation",
+    "description": "Build reproducible evaluations of language models and agents with custom tasks and scoring functions.",
+    "tags": ["Agents", "Evaluation", "Safety"],
+    "comparison": {
+      "name": "Inspect AI",
+      "use_case": "Score an agent that must look up an order",
+      "first_test": "Give the agent a mock order lookup. Score the final decision against each expected label and inspect the tool calls."
+    }
+  },
+  "langfuse/langfuse": {
+    "category": "LLM Observability",
+    "description": "Trace model calls, retrieval and tools in one request to inspect latency, token use and costs.",
+    "license_url": "https://github.com/langfuse/langfuse/blob/main/LICENSE",
+    "tags": ["Tracing", "Observability", "OpenTelemetry"],
+    "comparison": {
+      "name": "Langfuse",
+      "use_case": "Find the slowest step in a request",
+      "first_test": "Trace one return request. Compare the durations of the policy search, order lookup and model call."
+    }
+  },
+  "Arize-ai/phoenix": {
+    "category": "LLM Observability",
+    "description": "Inspect traces of LLM applications and turn individual failures into dataset examples for repeatable experiments.",
+    "license_url": "https://github.com/Arize-ai/phoenix/blob/main/LICENSE",
+    "tags": ["Tracing", "Observability", "Evaluation"],
+    "comparison": {
+      "name": "Arize Phoenix",
+      "use_case": "Turn a production failure into a test case",
+      "first_test": "Save a trace with an incorrect return decision as a dataset example. Run the revised prompt on the same example."
+    }
+  },
+  "evidentlyai/evidently": {
+    "category": "LLM Observability",
+    "description": "Compare batches of model responses and track changes in quality metrics over time with Python reports and dashboards.",
+    "tags": ["Monitoring", "Observability", "Evaluation"],
+    "comparison": {
+      "name": "Evidently",
+      "use_case": "Track changes in response length over time",
+      "first_test": "Run two prompt versions on the same return cases. Compare the answer length distributions in the two reports."
+    }
+  },
+  "Arize-ai/openinference": {
+    "category": "LLM Observability",
+    "description": "Instrument model, retriever and tool calls with shared OpenTelemetry conventions and export spans to a trace viewer.",
+    "tags": ["Tracing", "OpenTelemetry", "Instrumentation"],
+    "comparison": {
+      "name": "OpenInference",
+      "use_case": "Label each step of an LLM trace consistently",
+      "first_test": "Export a trace to Phoenix. Check that the policy search, order lookup and model call have retriever, tool and LLM span kinds."
+    }
+  },
+  "NVIDIA/garak": {
+    "category": "LLM Guardrails & Safety Testing",
+    "description": "Review offline model safety test reports to identify failure patterns before deploying a new model version.",
+    "tags": ["Safety", "Evaluation", "Regression tests"],
+    "comparison": {
+      "name": "garak",
+      "use_case": "Review safety regressions before release",
+      "first_test": "Compare two saved reports from the same test suite. Review any check whose failure rate rose."
+    }
+  },
+  "NVIDIA-NeMo/Guardrails": {
+    "category": "LLM Guardrails & Safety Testing",
+    "description": "Apply programmable rules to user input, model responses and tool calls before an agent acts.",
+    "license_url": "https://github.com/NVIDIA-NeMo/Guardrails/blob/develop/LICENSE.md",
+    "tags": ["Guardrails", "Tool use", "Safety"],
+    "comparison": {
+      "name": "NeMo Guardrails",
+      "use_case": "Enforce a refund limit before a tool call",
+      "first_test": "Set a limit of 500. Try mock refunds of 50 and 5000. Check that only the smaller refund reaches the tool."
+    }
+  },
+  "guardrails-ai/guardrails": {
+    "category": "LLM Guardrails & Safety Testing",
+    "description": "Validate structured model output against a schema and apply checks to individual response fields.",
+    "tags": ["Guardrails", "Validation", "Structured output"],
+    "comparison": {
+      "name": "Guardrails AI",
+      "use_case": "Require a reason for every decision",
+      "first_test": "Define a schema with a decision and a reason. Validate a complete reply and a second reply missing the reason."
+    }
+  },
   "mlflow/mlflow": {
     "category": "MLOps & Data Engineering",
     "description": "Compare parameters and metrics across training runs and register model versions for deployment.",
@@ -249,11 +362,6 @@
     "category": "Ethics, Safety & Alignment",
     "description": "Measure disparities across demographic groups and compare bias mitigation methods in Python or R.",
     "tags": ["Fairness", "Evaluation"]
-  },
-  "UKGovernmentBEIS/inspect_ai": {
-    "category": "Ethics, Safety & Alignment",
-    "description": "Build reproducible evaluations of language models and agents with custom tasks and scoring functions.",
-    "tags": ["Agents", "Evaluation", "Safety"]
   },
   "huggingface/alignment-handbook": {
     "category": "Ethics, Safety & Alignment",

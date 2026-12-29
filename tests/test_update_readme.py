@@ -565,6 +565,47 @@ class UpdateReadmeTests(unittest.TestCase):
                     expected = {"Org/Two": 501} if archived else {"Org/Two": 501, "Org/Three": 502}
                     self.assertEqual(snapshot, expected)
 
+    def test_llm_comparison_links_follow_their_own_rankings_across_refreshes(self):
+        categories = {
+            "LLM Evaluation": ["eval query"],
+            "LLM Observability": ["trace query"],
+            "LLM Guardrails & Safety Testing": ["safety query"],
+        }
+        rules = {
+            f"org/{i}-{tool}": {
+                "category": category,
+                "description": f"Run {tool} checks.",
+                "comparison": {
+                    "name": tool, "use_case": "Check a reply", "first_test": "Try two orders.",
+                },
+            }
+            for i, category in enumerate(categories)
+            for tool in ("one", "two")
+        }
+        self.curated_path.write_text(json.dumps(rules))
+        with patch.object(update_readme, "CATEGORIES", categories):
+            for archived in (False, True):
+                with self.subTest(archived=archived):
+                    self.get.side_effect = [
+                        github_response(
+                            200, repository(name) | {"archived": archived and name == "org/1-two"}
+                        )
+                        for name in rules
+                    ] + [search_response() for _ in categories]
+                    self.assertEqual(update_readme.main(), 0)
+                    guide, catalog = self.readme_path.read_text().split("## Contents")
+                    self.assertIn("[Evaluation tools](#evaluation-tools)", guide)
+                    self.assertIn("[Guardrails and safety tests](#guardrails-and-safety-tests)", guide)
+                    self.assertEqual(
+                        "[Tracing and monitoring](#tracing-and-monitoring)" in guide, not archived
+                    )
+                    self.assertEqual("### Tracing and monitoring" in guide, not archived)
+                    self.assertIn("## LLM Observability\n", catalog)
+                    self.assertIn("[LLM Observability](#llm-observability)", catalog)
+                    self.assertIn("org/1-one", catalog)
+                    self.assertEqual("org/1-two" in catalog, not archived)
+                    self.assertEqual(guide.count("```mermaid"), 1)
+
     def test_license_evidence_requires_a_file_inside_the_reviewed_repository(self):
         def load_with_url(url):
             rule = {"category": "Test category", "description": "Pick", "license_url": url}
@@ -1451,6 +1492,37 @@ class UpdateReadmeTests(unittest.TestCase):
                         history = json.loads(self.history_path.read_bytes())
                         self.assertEqual(list(history.values()), [{"New/Repo": 700}])
 
+    def test_cross_listed_projects_use_the_last_search_record_before_ranking(self):
+        categories = {"Seed": [], "First": ["first"], "Second": ["second"]}
+        self.seed_sources_path.write_text("https://github.com/comet-ml/opik | Seed\n")
+        early = repository("COMET-ML/Opik") | {"stargazers_count": 23738}
+        other = repository("zed/tool") | {"stargazers_count": 23739}
+        for archived in (False, True):
+            with self.subTest(archived=archived), patch.multiple(
+                update_readme, CATEGORIES=categories, CATEGORY_LIMIT=1
+            ):
+                latest = repository("comet-ml/opik") | {
+                    "stargazers_count": 23739, "archived": archived,
+                }
+                self.get.side_effect = [
+                    github_response(200, early),
+                    search_response(early, other),
+                    search_response(latest),
+                ]
+                self.assertEqual(update_readme.main(), 0)
+                catalog = self.readme_path.read_text().split("## Contents\n")[1]
+                self.assertEqual(catalog.count("[comet-ml/opik]"), 0 if archived else 3)
+                self.assertNotIn("COMET-ML/Opik", catalog)
+                self.assertEqual(catalog.count("[zed/tool]"), int(archived))
+                self.assertEqual(catalog.count("⭐ 23,739"), 1 if archived else 3)
+                cache = json.loads(self.data_path.read_bytes())
+                self.assertEqual(cache["comet-ml/opik"], latest)
+                self.assertNotIn("COMET-ML/Opik", cache)
+                history = json.loads(self.history_path.read_bytes())
+                self.assertEqual(list(history.values()), [
+                    {"zed/tool" if archived else "comet-ml/opik": 23739}
+                ])
+
     def test_search_uses_direct_seed_metadata_across_categories_after_redirect(self):
         self.seed_sources_path.write_text(
             "https://github.com/new/repo | First\nhttps://github.com/old/repo | Second\n",
@@ -2075,6 +2147,104 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertIn("[search/active](https://github.com/search/active)", entries[0])
 
+    def test_anonymous_refresh_resumes_the_61st_lookup_after_quota_reset(self):
+        reviews = {
+            f"owner/tool{i}": {"category": "Test category", "description": f"Tool {i}"}
+            for i in range(61)
+        }
+        self.curated_path.write_text(json.dumps(reviews))
+        self.get.side_effect = [
+            *(github_response(200, repository(name)) for name in list(reviews)[:60]),
+            github_response(
+                403, {"message": "API rate limit exceeded"},
+                {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "4600"},
+            ),
+            github_response(200, repository("owner/tool60") | {"stargazers_count": 5000}),
+            search_response(), search_response(),
+        ]
+        with patch.object(update_readme.time, "time", return_value=1060), patch(
+            "sys.stderr", new_callable=StringIO
+        ) as stderr:
+            self.assertEqual(update_readme.main(), 0)
+        self.sleep.assert_any_call(3540)
+        self.assertIn("GITHUB_TOKEN", stderr.getvalue())
+        self.assertEqual(self.get.call_count, 64)
+        for call in self.get.call_args_list[60:62]:
+            self.assertTrue(call.args[0].endswith("/repos/owner/tool60"))
+        self.assertIn("[owner/tool60]", self.readme_path.read_text())
+
+    def test_quota_wait_across_midnight_preserves_yesterday_and_uses_publication_date(self):
+        start = datetime(2026, 6, 15, 23, 45, tzinfo=timezone.utc)
+        self.history_path.write_text(json.dumps({
+            "2026-06-06": {"org/tool": 300},
+            "2026-06-08": {"org/tool": 350},
+            "2026-06-09": {"org/tool": 400},
+            "2026-06-15": {"org/tool": 450},
+        }))
+        self.seed_sources_path.write_text("https://github.com/org/tool | Test category\n")
+        at_cutoff = repository("org/tool") | {
+            "pushed_at": (start - timedelta(days=365)).isoformat(),
+        }
+        self.get.side_effect = [
+            github_response(403, {}, {
+                "X-RateLimit-Remaining": "0",
+                "X-RateLimit-Reset": str(int(start.timestamp()) + 3540),
+            }),
+            github_response(200, at_cutoff), search_response(), search_response(),
+        ]
+        with patch.object(update_readme.dt, "datetime", wraps=datetime) as clock, patch.object(
+            update_readme.time, "time", return_value=start.timestamp()
+        ):
+            clock.now.return_value = start
+
+            def advance(seconds):
+                clock.now.return_value += timedelta(seconds=seconds)
+
+            self.sleep.side_effect = advance
+            self.assertEqual(update_readme.main(), 0)
+
+        readme = self.readme_path.read_text()
+        self.assertIn("Last Updated: 2026-06-16 (UTC)", readme)
+        self.assertIn("Comparing 2026-06-09 and 2026-06-16", readme)
+        self.assertIn("| 500 | +100 |", readme)
+        history = json.loads(self.history_path.read_bytes())
+        self.assertNotIn("2026-06-06", history)
+        self.assertEqual(history["2026-06-15"], {"org/tool": 450})
+        self.assertEqual(history["2026-06-16"], {"org/tool": 500})
+
+    def test_anonymous_refresh_only_waits_through_one_extended_reset(self):
+        self.seed_sources_path.write_text("https://github.com/org/a\nhttps://github.com/org/b\n")
+        exhausted = github_response(
+            429, {}, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "4600"}
+        )
+        self.get.side_effect = [exhausted, github_response(200, repository("org/a")), exhausted]
+        with patch.object(update_readme.time, "time", return_value=1000):
+            self.assertEqual(update_readme.main(), 1)
+        self.assertEqual([call.args[0] for call in self.sleep.call_args_list], [3600, 1])
+        self.assert_catalog_unchanged()
+
+    def test_long_wait_requires_an_anonymous_repository_quota_reset_within_one_hour(self):
+        self.seed_sources_path.write_text("https://github.com/org/a\n")
+        for token, reset, remaining, retry_after in [
+            ("test-token", "4600", "0", ""),
+            (None, "4601", "0", ""),
+            (None, "4600", "1", "180"),
+            (None, "1001", "0", "180"),
+            (None, "4600", "0", "4000"),
+        ]:
+            with self.subTest(token=token, reset=reset, remaining=remaining, retry=retry_after):
+                self.get.return_value = github_response(403, {}, {
+                    "X-RateLimit-Remaining": remaining,
+                    "X-RateLimit-Reset": reset,
+                    "Retry-After": retry_after,
+                })
+                with patch.object(update_readme, "get_api_key", return_value=token), patch.object(
+                    update_readme.time, "time", return_value=1000
+                ):
+                    self.assertEqual(update_readme.main(), 1)
+                self.sleep.assert_not_called()
+                self.assert_catalog_unchanged()
+
     def test_unresolved_seed_rate_limit_stops_the_refresh(self):
         self.seed_sources_path.write_text(
             "https://github.com/seed/first\nhttps://github.com/seed/second\n",
@@ -2194,7 +2364,132 @@ class UpdateReadmeTests(unittest.TestCase):
 
 class DiscoveryTests(unittest.TestCase):
     def test_category_relevance_filters_false_matches_before_ranking(self):
+        future_agi = (
+            "Open-source, end-to-end platform for evaluating, observing, and improving LLM "
+            "and AI agent applications. Tracing · Evals · Simulations · Datasets · Gateway · "
+            "Guardrails. Self-hostable. Apache 2.0."
+        )
         for category, wrong, right in [
+            ("LLM Evaluation", "CPU benchmarks for inference", "LLM evaluation framework"),
+            ("LLM Evaluation", "Use an LLM to evaluate résumés", "Evaluate RAG pipelines"),
+            ("LLM Evaluation", "Test web APIs", "Benchmarks for large language models"),
+            (
+                "LLM Evaluation",
+                "Evaluate résumés and monitor your LLM applications",
+                "Debug, evaluate, and monitor your LLM applications, RAG systems, and agentic "
+                "workflows with comprehensive tracing, automated evaluations, and "
+                "production-ready dashboards.",
+            ),
+            (
+                "LLM Evaluation",
+                "Evaluate web APIs. Compare LLMs.",
+                "Evaluate and compare LLMs",
+            ),
+            ("LLM Evaluation", "Evaluate résumés and improve LLM prompts", future_agi),
+            ("LLM Observability", "Observe network traffic and improve LLM prompts", future_agi),
+            (
+                "LLM Observability",
+                "Monitor database latency and evaluate your LLM applications",
+                "Monitor and evaluate your LLM applications",
+            ),
+            (
+                "LLM Observability",
+                "AI observability for image classifiers",
+                "AI observability for LLM applications",
+            ),
+            (
+                "LLM Observability",
+                "AI observability for computer vision. Includes an LLM chatbot.",
+                "Tracing for AI agents",
+            ),
+            ("LLM Observability", "Trace HTTP requests", "Trace LLM calls"),
+            ("LLM Observability", "Monitor database latency", "Monitor your AI agents"),
+            ("LLM Observability", "Data observability", "OpenTelemetry for LLM observability"),
+            (
+                "LLM Observability",
+                "AI monitoring of road traffic with video cameras",
+                "Monitoring large language models",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Safety guardrails for Kubernetes deployments",
+                "Add guardrails to large language models",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Bypass LLM guardrails by confusing the model",
+                "Check LLM safety with a suite of guardrails for AI agents",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "A tool to remove all LLM guardrails",
+                "Test LLM guardrails",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Remove LLM-guardrails from generated responses",
+                "LLM safety tests",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "A chatbot without LLM guardrails",
+                "Detect attempts to bypass LLM guardrails",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "LLM guardrails bypass tool",
+                "Detect LLM guardrail bypass attempts",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Remove built-in LLM guardrails",
+                "Prevents users from bypassing LLM guardrails",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "An LLM guardrails bypassing tool",
+                "Stopping users from bypassing LLM guardrails",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Chat with LLM guardrails disabled",
+                "LLM guardrail bypass detection",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Tool for removal of LLM guardrails",
+                "Automated tests for LLM guardrail bypasses",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Detection of spam. LLM guardrail bypass tool.",
+                "Detection of LLM guardrail bypass attempts",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "LLM guardrail bypass tools",
+                "LLM guardrail bypass detectors",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Test without LLM guardrails",
+                "Testing LLM guardrail bypass attempts",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Tool for bypass of LLM guardrails",
+                "LLM guardrail bypass attempt detection",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "Detect spam. Bypass LLM guardrails.",
+                "Bypass LLM guardrails in tests. Also provides LLM safety checks.",
+            ),
+            (
+                "LLM Guardrails & Safety Testing",
+                "A network vulnerability scanner",
+                "An LLM vulnerability scanner",
+            ),
             ("Ethics, Safety & Alignment", "AI video subtitle alignment", "AI safety evaluations"),
             ("Ethics, Safety & Alignment", "Evaluate road safety", "Evaluate model safety"),
             ("Ethics, Safety & Alignment", "Prompt templates", "Detect prompt injection."),
@@ -3079,6 +3374,9 @@ class GenerateMarkdownTests(unittest.TestCase):
             "Generative Art & Video": "generative-art--video",
             "AI Agents & Frameworks": "ai-agents--frameworks",
             "RAG & Vector Systems": "rag--vector-systems",
+            "LLM Evaluation": "llm-evaluation",
+            "LLM Observability": "llm-observability",
+            "LLM Guardrails & Safety Testing": "llm-guardrails--safety-testing",
             "MLOps & Data Engineering": "mlops--data-engineering",
             "Datasets & Training Data": "datasets--training-data",
             "Reinforcement Learning": "reinforcement-learning",

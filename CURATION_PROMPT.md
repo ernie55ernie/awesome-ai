@@ -13,6 +13,9 @@ Include resources related to:
 - Generative Art & Video
 - AI Agents & Frameworks
 - RAG & Vector Systems
+- LLM Evaluation
+- LLM Observability
+- LLM Guardrails & Safety Testing
 - MLOps & Data Engineering
 - Datasets & Training Data
 - Reinforcement Learning
@@ -57,12 +60,17 @@ See the [contribution guide](CONTRIBUTING.md) for the suggestion form and submis
 
 The updater refreshes reviewed projects directly from GitHub. It applies the public visibility, activity, archive and star requirements to all projects. Each category has ten slots. Eligible reviewed projects rank first, followed by other candidates. Within each group, projects rank by stars, with repository name as the tiebreaker.
 
+The updater collects all nominations before ranking. If several searches return the same project, its last search result supplies the metadata for every category, the cache and weekly history. The direct lookup rules for reviewed entries and redirected seeds still take priority.
+
 For automatic search results and categorized seeds, the following categories require evidence in the GitHub description before ranking. A reviewed project uses its assigned category and description instead.
 
 | Category | Examples of relevant work |
 | --- | --- |
 | AI Agents & Frameworks | Build or orchestrate agents, run a coding agent |
 | RAG & Vector Systems | Retrieve context for generation, store or search embeddings |
+| LLM Evaluation | Score generated answers, benchmark language models or test RAG pipelines |
+| LLM Observability | Trace model and tool calls or monitor LLM applications over time |
+| LLM Guardrails & Safety Testing | Apply runtime checks to model inputs, outputs or actions, or test model safeguards offline |
 | MLOps & Data Engineering | Track experiments, serve models, schedule data pipelines |
 | Edge AI & Quantization | Run inference on devices, quantize models |
 | Datasets & Training Data | Publish a dataset or corpus |
@@ -98,6 +106,11 @@ Reviewed entries in [curated.json](data/curated.json) can include two optional f
 | Inference runtimes | Large Language Models (LLMs) | Hardware constraints, request load or input types |
 | Agent frameworks | AI Agents & Frameworks | Tool calls, roles or approval steps |
 | Vector databases | RAG & Vector Systems | Retrieval setup or filtering needs |
+| Evaluation tools | LLM Evaluation | Reference labels, response relevance or faithfulness to retrieved context |
+| Tracing and monitoring | LLM Observability | Instrumentation, trace inspection or changes across batches |
+| Guardrails and safety tests | LLM Guardrails & Safety Testing | Format checks, tool permissions or offline safety reports |
+
+Choose one primary category for each reviewed project. Keep general training infrastructure under MLOps and broad fairness or alignment work under Ethics, Safety & Alignment. For the three LLM categories, name the capability that applies to a language model, agent or RAG pipeline. Distinguish instrumentation from a trace viewer and offline testing from enforcement during a live request.
 
 Use the comparison field only for tools that fit the table. Each table follows the published category order and appears when at least two ranked projects have rows. The [contribution guide](CONTRIBUTING.md#correct-a-listing-or-propose-a-reviewed-entry) shows a complete example.
 
@@ -108,10 +121,13 @@ Propose an exception in a pull request with the repository URL, category, and re
 A maintainer reviews the evidence and records the repository, rationale, evidence links and approval PR here. For a verified license that GitHub cannot identify, include a `license_url` linking to the license file in the reviewed repository. The catalog links directly to the terms. Inactive exceptions stay on this manual list because the generated catalog applies the activity cutoff.
 
 - PyTorch provides neural network training and deployment tools. GitHub reports `NOASSERTION` for its combined license file. The [published terms](https://github.com/pytorch/pytorch/blob/main/LICENSE) permit source and binary redistribution subject to conditions including retention of copyright notices and disclaimers.
+- Langfuse traces LLM requests. Its [license](https://github.com/langfuse/langfuse/blob/main/LICENSE) applies MIT terms to the core with separate terms for enterprise code and third-party components.
+- Arize Phoenix supports trace inspection and experiments. Its [Elastic License 2.0](https://github.com/Arize-ai/phoenix/blob/main/LICENSE) permits self-hosting and modification but restricts offering substantial functionality as a hosted or managed service to third parties.
+- NeMo Guardrails checks model interactions and tool calls. Its [license file](https://github.com/NVIDIA-NeMo/Guardrails/blob/develop/LICENSE.md) declares Apache-2.0, including notice requirements for redistribution.
 
 ## Weekly discovery
 
-Each successful refresh records the star counts of the published projects in [weekly_history.json](data/weekly_history.json), once per repository and UTC date. Rerunning on the same day replaces that day's snapshot. The initial snapshots use the last published README for each available date in Git history.
+Each successful refresh records the star counts of the published projects in [weekly_history.json](data/weekly_history.json), once per repository and UTC date. If a refresh crosses midnight, the README, history retention and weekly comparison use the UTC date at publication. The activity cutoff stays fixed at the start of the refresh. Rerunning on the same day replaces that day's snapshot. The initial snapshots use the last published README for each available date in Git history.
 
 If the history file repeats a date or lists a repository twice in one snapshot, the updater stops before fetching data and leaves the published files unchanged. Repository names are case-insensitive within each snapshot. Their capitalization can change between dates.
 

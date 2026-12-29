@@ -6,7 +6,8 @@ Run from the repository root.
 
     python scripts/update_readme.py
 
-GitHub authentication is optional. Set GITHUB_TOKEN in your environment, or
+An anonymous refresh can pause once for up to an hour when GitHub's quota
+of 60 requests per hour runs out. To avoid that wait, set GITHUB_TOKEN or
 copy api_keys.template.json to api_keys.json at the repository root and
 replace the GITHUB_TOKEN placeholder in the copy. A nonempty environment
 value takes precedence. Git ignores the local api_keys.json file.
@@ -92,6 +93,18 @@ CATEGORIES: dict[str, list[str]] = {
         '"retrieval-augmented generation" in:description stars:>500 fork:false archived:false',
         'topic:vector-database stars:>500 fork:false archived:false',
     ],
+    "LLM Evaluation": [
+        'topic:llm-evaluation stars:>100 fork:false archived:false',
+        '"llm evaluation" in:description stars:>100 fork:false archived:false',
+    ],
+    "LLM Observability": [
+        'topic:llm-observability stars:>100 fork:false archived:false',
+        '"llm observability" in:description stars:>100 fork:false archived:false',
+    ],
+    "LLM Guardrails & Safety Testing": [
+        'topic:llm-guardrails stars:>100 fork:false archived:false',
+        '"guardrails" "llm" in:description stars:>100 fork:false archived:false',
+    ],
     "MLOps & Data Engineering": [
         '"mlops" in:description stars:>500 fork:false archived:false',
         '"model serving" in:description stars:>500 fork:false archived:false',
@@ -139,6 +152,9 @@ COMPARISON_TITLES = {
     "Large Language Models (LLMs)": "Inference runtimes",
     "AI Agents & Frameworks": "Agent frameworks",
     "RAG & Vector Systems": "Vector databases",
+    "LLM Evaluation": "Evaluation tools",
+    "LLM Observability": "Tracing and monitoring",
+    "LLM Guardrails & Safety Testing": "Guardrails and safety tests",
 }
 
 # Mask the HTTP term before both action and framework checks. Keep modifiers
@@ -301,6 +317,39 @@ AGENT_REFERENCE = re.compile(
     rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )
 
+# Keep generic benchmarks, infrastructure monitoring and unrelated safety tools
+# out of the LLM categories. Require a task tied to a model or AI application.
+LLM_TARGET = (
+    r"(?:(?:llms?|(?:large )?language models?)"
+    r"(?:[- ](?:apps?|applications?|agents?|calls?|outputs?|responses?))?"
+    r"|rag(?: (?:pipelines?|systems?|apps?))?|ai agents?)"
+)
+EVALUATION_VERB = r"(?:evaluat(?:es?|ing)|benchmark(?:s|ing)?|test(?:s|ing)?)"
+OBSERVABILITY_VERB = r"(?:(?:trac|observ)(?:es?|ing)|(?:monitor|instrument)(?:s|ing)?)"
+# "Evaluate and monitor LLMs" and "monitor and evaluate LLMs" share the same
+# object. Only skip adjacent verbs, never an intervening object or sentence.
+LLM_SHARED_OBJECT = (
+    rf"(?:(?:, |,? (?:and|or) )(?:{EVALUATION_VERB}|{OBSERVABILITY_VERB}|"
+    r"(?:compar|optimis|optimiz|improv)(?:es?|ing)|debug(?:s|ging)?)){0,2} "
+    rf"(?:your )?{LLM_TARGET}"
+)
+GUARDRAIL_TERM = rf"(?:{LLM_TARGET}[- ])?guardrails?"
+GUARDRAIL_DEFENSE = (
+    r"(?:(?:detect|prevent|block)(?:s|ing)?|stop(?:s|ping)?|(?:detection|prevention) of|"
+    r"(?:tests?|testing|benchmarks?|detectors?) (?:for|of|against)|"
+    # "Test LLM guardrail bypasses" describes a check. "Test without LLM guardrails" does not.
+    rf"(?:test|benchmark)(?:s|ing)?(?= {GUARDRAIL_TERM}\b))"
+)
+GUARDRAIL_REMOVAL = re.compile(
+    rf"\b(?P<defense>{GUARDRAIL_DEFENSE} (?:attempts? to |users? from )?)?"
+    r"(?:(?:without|no|removal of|bypass(?:es|ing| of)?|disabl(?:e[sd]?|ing)|remov(?:e[sd]?|ing)|"
+    r"evad(?:e[sd]?|ing)) (?:(?:all|the|your|any|built-in) ){0,3}"
+    rf"{GUARDRAIL_TERM}|{GUARDRAIL_TERM}[- ](?:bypass(?:es|ing)?|removal|"
+    r"(?:are )?(?:disabled|removed|bypassed))"
+    r"(?P<detection> (?:attempt )?(?:detection|prevention|detectors?|tests?|testing|benchmarks?))?)\b",
+    re.I,
+)
+
 # Require a description that supports the category for ambiguous search and seed matches.
 CATEGORY_SIGNALS = {
     "AI Agents & Frameworks": re.compile(
@@ -317,6 +366,22 @@ CATEGORY_SIGNALS = {
         r"(?:agentic|knowledge|vectorless|(?:reasoning|graph)[- ]based) rag|"
         r"(?:graph[- ]?)?rag (?:engine|framework|pipeline|server|system)s?|"
         r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
+    ),
+    "LLM Evaluation": re.compile(
+        rf"\b(?:{LLM_TARGET}[- ](?:evals?|evaluations?|benchmarks?|testing)|"
+        rf"{EVALUATION_VERB}{LLM_SHARED_OBJECT}|"
+        rf"(?:evals?|evaluations?|benchmarks?) (?:for|of) {LLM_TARGET})\b", re.I
+    ),
+    "LLM Observability": re.compile(
+        rf"\b(?:{LLM_TARGET}[- ](?:observability|tracing|monitoring)|"
+        rf"{OBSERVABILITY_VERB}{LLM_SHARED_OBJECT}|"
+        rf"(?:observability|tracing|instrumentation|monitoring) for (?:your )?{LLM_TARGET})\b", re.I
+    ),
+    "LLM Guardrails & Safety Testing": re.compile(
+        rf"\b(?:{LLM_TARGET}[- ](?:guardrails?|safety (?:checks?|tests?|testing)|"
+        r"vulnerability scanners?|red[- ]teaming|prompt injection detection)|"
+        rf"(?:guardrails?|safety (?:checks?|tests?|testing)) (?:for|to) {LLM_TARGET}|"
+        rf"red[- ]team(?:s|ing)? {LLM_TARGET})\b", re.I
     ),
     "MLOps & Data Engineering": re.compile(
         r"\b(?:mlops|llmops|model (?:serving|deployments?|monitoring|registry)|"
@@ -361,6 +426,17 @@ class GitHubRateLimitError(GitHubRequestError):
     """A GitHub rate limit could not be cleared within the retry budget."""
 
 
+class AnonymousQuotaReset(GitHubRateLimitError):
+    """An anonymous repository lookup must wait for the next hourly window."""
+
+    def __init__(self, delay: float):
+        self.delay = delay
+        super().__init__(
+            f"Anonymous GitHub quota exhausted for {delay:.0f}s. "
+            "Set GITHUB_TOKEN for a higher limit."
+        )
+
+
 def github_headers() -> dict[str, str]:
     headers = {
         "Accept": "application/vnd.github.v3+json",
@@ -389,7 +465,9 @@ def retry_after_seconds(value: str) -> float | None:
     return max(0, retry_at.timestamp() - time.time())
 
 
-def github_rate_limit_delay(response: requests.Response, attempt: int) -> float | None:
+def github_rate_limit_delay(
+    response: requests.Response, attempt: int, *, anonymous_lookup: bool = False
+) -> float | None:
     status = response.status_code
     exhausted = response.headers.get("X-RateLimit-Remaining") == "0"
     retry_after = response.headers.get("Retry-After", "")
@@ -402,7 +480,11 @@ def github_rate_limit_delay(response: requests.Response, attempt: int) -> float 
     delay = retry_after_seconds(retry_after)
     reset = response.headers.get("X-RateLimit-Reset", "")
     if exhausted and reset.isdecimal():
-        delay = max(delay or 0, int(reset) - time.time())
+        until_reset = int(reset) - time.time()
+        delay = max(delay or 0, until_reset)
+        # Only a confirmed hourly reset can extend the ordinary retry budget.
+        if anonymous_lookup and GITHUB_MAX_RETRY_DELAY < until_reset and delay <= 3600:
+            raise AnonymousQuotaReset(delay)
     if delay is None:
         return 60 * 2 ** (attempt - 1)
     return delay
@@ -455,7 +537,11 @@ def github_get(
             if response.status_code == 200:
                 return parse_github_response(response, search=search)
             reason = f"HTTP {response.status_code}"
-            rate_limit_delay = github_rate_limit_delay(response, attempt)
+            rate_limit_delay = github_rate_limit_delay(
+                response,
+                attempt,
+                anonymous_lookup=path.startswith("/repos/") and "Authorization" not in headers,
+            )
             if rate_limit_delay is not None:
                 error_type = GitHubRateLimitError
                 delay = max(backoff, rate_limit_delay)
@@ -470,6 +556,8 @@ def github_get(
             requests.exceptions.ChunkedEncodingError,
         ) as exc:
             reason = type(exc).__name__
+        except AnonymousQuotaReset:
+            raise
         except GitHubRequestError as exc:
             reason = str(exc)
 
@@ -791,6 +879,12 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
 
 def matches_category(category: str, description: str) -> bool:
     signal = CATEGORY_SIGNALS.get(category)
+    if category == "LLM Guardrails & Safety Testing":
+        # Mask only the removal phrase. Keep explicit detection or prevention
+        # and any independent safety capability elsewhere in the description.
+        description = GUARDRAIL_REMOVAL.sub(
+            lambda m: m[0] if m["defense"] or m["detection"] else ".", description
+        )
     if category == "AI Agents & Frameworks":
         description = HTTP_USER_AGENT.sub(".", description)
         description = AGENT_COMPOUND.sub(lambda match: match[0].replace("-", " "), description)
@@ -1008,6 +1102,7 @@ def weekly_discovery(
 def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
     """Use the same eligible entries and links as the ranked catalog."""
     tables = []
+    links = []
     for category, title in COMPARISON_TITLES.items():
         rows = []
         for repo in categories.get(category, []):
@@ -1022,6 +1117,7 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
             rows.append(f"| {row['use_case']} | {tool} | {row['first_test']} |")
         if len(rows) < 2:
             continue
+        links.append(category_link(title))
         tables.extend([
             f"### {title}",
             "",
@@ -1036,25 +1132,35 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
     return [
         "## Compare tools",
         "",
-        "Run the same experiment with two tools on your own data. To find more options, "
-        "search the [catalog](#contents) for tags such as `Local`, `GPU` or `RAG`.",
+        " · ".join(links),
+        "",
+        "Choose a goal and try the suggested experiment. When comparing tools for the same task, "
+        "keep the inputs and expected results fixed. Search the [catalog](#contents) "
+        "for tags such as `Local`, `RAG`, `Tracing` or `Guardrails`.",
+        "",
+        "For the return examples, use a fictional 30-day return policy and two mock orders. "
+        "Expect approval on day 14 and a refusal on day 45. Some scoring metrics require a judge model.",
         "",
         *tables,
         "### How the pieces fit together",
         "",
-        "A customer asks, “Can I return this order?” The agent retrieves the return policy "
-        "from a vector database and checks the purchase date through a Model Context Protocol "
-        "(MCP) tool. The model drafts a reply citing the policy.",
+        "A customer asks, “Can I return this order?” The agent retrieves the policy from a "
+        "vector database and checks access before calling a Model Context Protocol (MCP) tool. "
+        "Record timings for each step and redact personal data before exporting traces.",
         "",
         "```mermaid",
         "flowchart TD",
-        "    Q[Customer question] --> A[Agent workflow]",
-        "    A <-->|Prompts and responses| M[Model runtime]",
-        "    A <-->|Document search| V[Vector database]",
-        "    A <-->|Authorized order lookup| T[MCP tool]",
-        "    A --> G[Check the reply against both sources]",
-        "    G --> R[Reply or escalate]",
-        "    R -.-> E[Evaluate on sample questions]",
+        "    Q[Customer question] --> V[Agent retrieves return policy]",
+        "    V --> C{Order access allowed?}",
+        "    C -->|Yes| T[MCP order lookup]",
+        "    C -->|No| H[Escalate to a person]",
+        "    T --> M[Model drafts a reply]",
+        "    M --> G{Policy and format checks pass?}",
+        "    G -->|Yes| R[Send reply]",
+        "    G -->|No| H",
+        "    R -.-> O[Review redacted traces]",
+        "    H -.-> O",
+        "    O --> E[Replay failures as regression tests]",
         "```",
         "",
     ]
@@ -1282,6 +1388,7 @@ def load_seed_candidates(
     alias_completeness: dict[str, tuple[bool, bool]] = {}
     fresh_redirects: dict[str, str] = {}
     nonpublic: set[str] = set()
+    waited_for_reset = False
     print("Fetching seed repositories...")
     for full_name, category in [*sources, *reviewed_categories.items()]:
         seed_key = full_name.casefold()
@@ -1290,9 +1397,17 @@ def load_seed_candidates(
 
         if seed_key not in fetched:
             owner, name = full_name.split("/")
-            fetched[seed_key] = fetch_github_repo_info(
-                owner, name, reviewed=seed_key in reviewed_categories
-            )
+            reviewed = seed_key in reviewed_categories
+            try:
+                fetched[seed_key] = fetch_github_repo_info(owner, name, reviewed=reviewed)
+            except AnonymousQuotaReset as exc:
+                # Resume this lookup once per refresh, keeping earlier direct checks intact.
+                if waited_for_reset:
+                    raise
+                waited_for_reset = True
+                print(f"{exc} Waiting to resume the refresh.", file=sys.stderr)
+                time.sleep(exc.delay)
+                fetched[seed_key] = fetch_github_repo_info(owner, name, reviewed=reviewed)
             time.sleep(1)
 
         repo = fetched[seed_key]
@@ -1398,13 +1513,12 @@ def load_seed_candidates(
 
 def main() -> int:
     print("Starting Awesome-AI update...")
-    now = dt.datetime.now(dt.timezone.utc)
-    today = now.date()
-    activity_cutoff = now - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
+    started_at = dt.datetime.now(dt.timezone.utc)
+    activity_cutoff = started_at - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
     history_path = DATA_DIR / "weekly_history.json"
     try:
         rules = load_curation()
-        history = load_history(history_path, today)
+        history = load_history(history_path, started_at.date())
         local_data = load_local_data()
         sources = read_seed_sources()
         seeds = load_seed_candidates(local_data, rules, sources)
@@ -1412,15 +1526,14 @@ def main() -> int:
         print(f"Could not prepare catalog: {exc}. Kept the existing files.", file=sys.stderr)
         return 1
 
-    # Search categories
-    categories_data = {k: [] for k in CATEGORIES.keys()}
+    # Keep category membership separate from the metadata used for ranking.
+    nominations = {cat: list(seeds.by_category.get(cat, ())) for cat in CATEGORIES}
     search_updates = {}
     delay_between_searches = search_interval(github_headers())
     search_started = False
     
     for cat, queries in CATEGORIES.items():
         print(f"Processing category: {cat}")
-        category_repos: list[dict[str, Any]] = []
         for query in queries:
             if search_started:
                 time.sleep(delay_between_searches)
@@ -1438,25 +1551,33 @@ def main() -> int:
                 if key in seeds.suppressed_names or "category" in rules.get(key, {}):
                     continue
                 # Search can suggest a new category without replacing the direct record.
-                repo = seeds.direct_targets.get(key, repo)
-                search_updates[key] = repo
-                category_repos.append(repo)
+                search_updates[key] = seeds.direct_targets.get(key, repo)
+                nominations[cat].append(repo)
 
-        category_repos.extend(seeds.by_category.get(cat, []))
+    # Rank after all searches so a later result also updates earlier categories.
+    # Only fresh nominations qualify, never an entry from the previous cache.
+    categories_data = {}
+    for cat, repos in nominations.items():
+        candidates = [search_updates.get(repo["full_name"].casefold(), repo) for repo in repos]
         categories_data[cat] = rank_category(
-            cat, category_repos, rules, activity_cutoff, seeds.redirects
+            cat, candidates, rules, activity_cutoff, seeds.redirects
         )
 
     update_repository_cache(local_data, search_updates, sources)
-    weekly = weekly_discovery(categories_data, history, today, seeds.redirects)
-    md_content = generate_markdown(categories_data, today=today, weekly=weekly)
     active_seeds = {name.casefold() for name, _ in sources}
     seed_redirects = {
         name: target for name, target in seeds.redirects.items() if name in active_seeds
     }
     try:
+        # A quota wait can cross midnight. Reapply the retention window and
+        # select the weekly baseline for the day we actually publish.
+        today = dt.datetime.now(dt.timezone.utc).date()
+        if today != started_at.date():
+            history = load_history(history_path, today)
+        weekly = weekly_discovery(categories_data, history, today, seeds.redirects)
+        md_content = generate_markdown(categories_data, today=today, weekly=weekly)
         publish_catalog(local_data, history, md_content, seed_redirects)
-    except OSError as exc:
+    except (ValueError, OSError) as exc:
         print(f"Could not publish catalog: {exc}", file=sys.stderr)
         return 1
 
