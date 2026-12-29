@@ -101,7 +101,7 @@ Each preview highlights up to 5 projects, with at most 2 per category when possi
 
 ### New to the list
 
-Showing 5 of 50 new or returning projects since 2026-12-21, starting with the fewest stars.
+Showing 5 of 51 new or returning projects since 2026-12-21, starting with the fewest stars.
 
 | Project | Category | What it does | Stars |
 | --- | --- | --- | ---: |
@@ -112,7 +112,7 @@ Showing 5 of 50 new or returning projects since 2026-12-21, starting with the fe
 | [msoedov/agentic_security](https://github.com/msoedov/agentic_security) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | Agentic LLM Vulnerability Scanner / AI red teaming kit 🧪 | 2,102 |
 
 <details>
-<summary>Browse all 50 new or returning projects by category</summary>
+<summary>Browse all 51 new or returning projects by category</summary>
 
 | Project | Category | What it does | Stars |
 | --- | --- | --- | ---: |
@@ -144,6 +144,7 @@ Showing 5 of 50 new or returning projects since 2026-12-21, starting with the fe
 | [Arize-ai/openinference](https://github.com/Arize-ai/openinference) | [LLM Observability](#llm-observability) | Instrument model, retriever and tool calls with shared OpenTelemetry conventions and export spans to a trace viewer. | 1,384 |
 | [openlit/openlit](https://github.com/openlit/openlit) | [LLM Observability](#llm-observability) | Open-source intelligence layer for AI ROI: OpenTelemetry-native AI agent & LLM observability with evals, guardrails, prompt management, cost & GPU… | 3,188 |
 | [Helicone/helicone](https://github.com/Helicone/helicone) | [LLM Observability](#llm-observability) | 🧊 Open source LLM observability platform. One line of code to monitor, evaluate, and experiment. YC W23 🍓 | 6,336 |
+| [future-agi/future-agi](https://github.com/future-agi/future-agi) | [LLM Observability](#llm-observability) | Open-source, end-to-end platform for evaluating, observing, and improving LLM and AI agent applications. Tracing · Evals · Simulations · Datasets ·… | 7,305 |
 | [evidentlyai/evidently](https://github.com/evidentlyai/evidently) | [LLM Observability](#llm-observability) | Compare batches of model responses and track changes in quality metrics over time with Python reports and dashboards. | 8,177 |
 | [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix) | [LLM Observability](#llm-observability) | Inspect traces of LLM applications and turn individual failures into dataset examples for repeatable experiments. | 12,847 |
 | [openobserve/openobserve](https://github.com/openobserve/openobserve) | [LLM Observability](#llm-observability) | Open source observability platform for logs, metrics, traces, RUM (web, android, ios), Session replay, pipelines, SLO and LLM observability. A… | 23,530 |
@@ -285,6 +286,7 @@ Showing 5 of 50 new or returning projects since 2026-12-21, starting with the fe
 - [Arize-ai/openinference](https://github.com/Arize-ai/openinference) `Tracing` `OpenTelemetry` `Instrumentation` — Instrument model, retriever and tool calls with shared OpenTelemetry conventions and export spans to a trace viewer. `Python` · ⭐ 1,384 · forks 441 · updated 2026-12-28 · license Apache-2.0 · **Reviewed**
 - [comet-ml/opik](https://github.com/comet-ml/opik) — Debug, evaluate, and monitor your LLM applications, RAG systems, and agentic workflows with comprehensive tracing, automated evaluations, and production-ready dashboards. `Java` · ⭐ 23,738 · forks 2,100 · updated 2026-12-28 · license Apache-2.0
 - [openobserve/openobserve](https://github.com/openobserve/openobserve) — Open source observability platform for logs, metrics, traces, RUM (web, android, ios), Session replay, pipelines, SLO and LLM observability. A sophisticated, simple and highly performant alternative to Datadog, Splunk, and Elasticsearch with 140x lower storage costs and single binary deployment. `TypeScript` · ⭐ 23,530 · forks 1,248 · updated 2026-12-28 · license AGPL-3.0
+- [future-agi/future-agi](https://github.com/future-agi/future-agi) — Open-source, end-to-end platform for evaluating, observing, and improving LLM and AI agent applications. Tracing · Evals · Simulations · Datasets · Gateway · Guardrails. Self-hostable. Apache 2.0. `Python` · ⭐ 7,305 · forks 826 · updated 2026-12-28 · license Apache-2.0
 - [Helicone/helicone](https://github.com/Helicone/helicone) — 🧊 Open source LLM observability platform. One line of code to monitor, evaluate, and experiment. YC W23 🍓 `TypeScript` · ⭐ 6,336 · forks 730 · updated 2026-12-20 · license Apache-2.0
 - [openlit/openlit](https://github.com/openlit/openlit) — Open-source intelligence layer for AI ROI: OpenTelemetry-native AI agent & LLM observability with evals, guardrails, prompt management, cost & GPU monitoring. Self-host free. `TypeScript` · ⭐ 3,188 · forks 554 · updated 2026-12-28 · license Apache-2.0
 

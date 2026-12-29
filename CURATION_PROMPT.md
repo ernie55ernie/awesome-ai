@@ -60,6 +60,8 @@ See the [contribution guide](CONTRIBUTING.md) for the suggestion form and submis
 
 The updater refreshes reviewed projects directly from GitHub. It applies the public visibility, activity, archive and star requirements to all projects. Each category has ten slots. Eligible reviewed projects rank first, followed by other candidates. Within each group, projects rank by stars, with repository name as the tiebreaker.
 
+The updater collects all nominations before ranking. If several searches return the same project, its last search result supplies the metadata for every category, the cache and weekly history. The direct lookup rules for reviewed entries and redirected seeds still take priority.
+
 For automatic search results and categorized seeds, the following categories require evidence in the GitHub description before ranking. A reviewed project uses its assigned category and description instead.
 
 | Category | Examples of relevant work |
@@ -125,7 +127,7 @@ A maintainer reviews the evidence and records the repository, rationale, evidenc
 
 ## Weekly discovery
 
-Each successful refresh records the star counts of the published projects in [weekly_history.json](data/weekly_history.json), once per repository and UTC date. Rerunning on the same day replaces that day's snapshot. The initial snapshots use the last published README for each available date in Git history.
+Each successful refresh records the star counts of the published projects in [weekly_history.json](data/weekly_history.json), once per repository and UTC date. If a refresh crosses midnight, the README, history retention and weekly comparison use the UTC date at publication. The activity cutoff stays fixed at the start of the refresh. Rerunning on the same day replaces that day's snapshot. The initial snapshots use the last published README for each available date in Git history.
 
 If the history file repeats a date or lists a repository twice in one snapshot, the updater stops before fetching data and leaves the published files unchanged. Repository names are case-insensitive within each snapshot. Their capitalization can change between dates.
 

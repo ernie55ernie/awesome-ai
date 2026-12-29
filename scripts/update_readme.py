@@ -324,21 +324,30 @@ LLM_TARGET = (
     r"(?:[- ](?:apps?|applications?|agents?|calls?|outputs?|responses?))?"
     r"|rag(?: (?:pipelines?|systems?|apps?))?|ai agents?)"
 )
-# In "debug, evaluate, and monitor your LLM applications" the verbs share an object.
-# Allow a short verb list without skipping unrelated objects or sentences.
-EVALUATION_FOLLOWING_VERBS = (
-    r"(?:(?:, |,? (?:and|or) )(?:monitor(?:s|ing)?|compar(?:es?|ing)|"
-    r"debug(?:s|ging)?|trac(?:es?|ing)|optimi[sz](?:es?|ing))){0,2}"
+EVALUATION_VERB = r"(?:evaluat(?:es?|ing)|benchmark(?:s|ing)?|test(?:s|ing)?)"
+OBSERVABILITY_VERB = r"(?:(?:trac|observ)(?:es?|ing)|(?:monitor|instrument)(?:s|ing)?)"
+# "Evaluate and monitor LLMs" and "monitor and evaluate LLMs" share the same
+# object. Only skip adjacent verbs, never an intervening object or sentence.
+LLM_SHARED_OBJECT = (
+    rf"(?:(?:, |,? (?:and|or) )(?:{EVALUATION_VERB}|{OBSERVABILITY_VERB}|"
+    r"(?:compar|optimis|optimiz|improv)(?:es?|ing)|debug(?:s|ging)?)){0,2} "
+    rf"(?:your )?{LLM_TARGET}"
 )
 GUARDRAIL_TERM = rf"(?:{LLM_TARGET}[- ])?guardrails?"
+GUARDRAIL_DEFENSE = (
+    r"(?:(?:detect|prevent|block)(?:s|ing)?|stop(?:s|ping)?|(?:detection|prevention) of|"
+    r"(?:tests?|testing|benchmarks?|detectors?) (?:for|of|against)|"
+    # "Test LLM guardrail bypasses" describes a check. "Test without LLM guardrails" does not.
+    rf"(?:test|benchmark)(?:s|ing)?(?= {GUARDRAIL_TERM}\b))"
+)
 GUARDRAIL_REMOVAL = re.compile(
-    r"\b(?P<defense>(?:(?:detect|prevent|block)(?:s|ing)?|stop(?:s|ping)?) "
-    r"(?:attempts? to |users? from )?)?"
-    r"(?:(?:without|no|bypass(?:es|ing)?|disabl(?:e[sd]?|ing)|remov(?:e[sd]?|ing)|"
+    rf"\b(?P<defense>{GUARDRAIL_DEFENSE} (?:attempts? to |users? from )?)?"
+    r"(?:(?:without|no|removal of|bypass(?:es|ing| of)?|disabl(?:e[sd]?|ing)|remov(?:e[sd]?|ing)|"
     r"evad(?:e[sd]?|ing)) (?:(?:all|the|your|any|built-in) ){0,3}"
     rf"{GUARDRAIL_TERM}|{GUARDRAIL_TERM}[- ](?:bypass(?:es|ing)?|removal|"
     r"(?:are )?(?:disabled|removed|bypassed))"
-    r"(?P<detection> (?:detection|prevention|detector))?)\b", re.I
+    r"(?P<detection> (?:attempt )?(?:detection|prevention|detectors?|tests?|testing|benchmarks?))?)\b",
+    re.I,
 )
 
 # Require a description that supports the category for ambiguous search and seed matches.
@@ -360,13 +369,12 @@ CATEGORY_SIGNALS = {
     ),
     "LLM Evaluation": re.compile(
         rf"\b(?:{LLM_TARGET}[- ](?:evals?|evaluations?|benchmarks?|testing)|"
-        rf"(?:evaluat(?:es?|ing)|benchmark(?:s|ing)?|test(?:s|ing)?){EVALUATION_FOLLOWING_VERBS} "
-        rf"(?:your )?{LLM_TARGET}|"
+        rf"{EVALUATION_VERB}{LLM_SHARED_OBJECT}|"
         rf"(?:evals?|evaluations?|benchmarks?) (?:for|of) {LLM_TARGET})\b", re.I
     ),
     "LLM Observability": re.compile(
         rf"\b(?:{LLM_TARGET}[- ](?:observability|tracing|monitoring)|"
-        rf"(?:trac(?:es?|ing)|monitor(?:s|ing)?|instrument(?:s|ing)?) (?:your )?{LLM_TARGET}|"
+        rf"{OBSERVABILITY_VERB}{LLM_SHARED_OBJECT}|"
         rf"(?:observability|tracing|instrumentation|monitoring) for (?:your )?{LLM_TARGET})\b", re.I
     ),
     "LLM Guardrails & Safety Testing": re.compile(
@@ -1505,13 +1513,12 @@ def load_seed_candidates(
 
 def main() -> int:
     print("Starting Awesome-AI update...")
-    now = dt.datetime.now(dt.timezone.utc)
-    today = now.date()
-    activity_cutoff = now - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
+    started_at = dt.datetime.now(dt.timezone.utc)
+    activity_cutoff = started_at - dt.timedelta(days=ACTIVITY_WINDOW_DAYS)
     history_path = DATA_DIR / "weekly_history.json"
     try:
         rules = load_curation()
-        history = load_history(history_path, today)
+        history = load_history(history_path, started_at.date())
         local_data = load_local_data()
         sources = read_seed_sources()
         seeds = load_seed_candidates(local_data, rules, sources)
@@ -1519,15 +1526,14 @@ def main() -> int:
         print(f"Could not prepare catalog: {exc}. Kept the existing files.", file=sys.stderr)
         return 1
 
-    # Search categories
-    categories_data = {k: [] for k in CATEGORIES.keys()}
+    # Keep category membership separate from the metadata used for ranking.
+    nominations = {cat: list(seeds.by_category.get(cat, ())) for cat in CATEGORIES}
     search_updates = {}
     delay_between_searches = search_interval(github_headers())
     search_started = False
     
     for cat, queries in CATEGORIES.items():
         print(f"Processing category: {cat}")
-        category_repos: list[dict[str, Any]] = []
         for query in queries:
             if search_started:
                 time.sleep(delay_between_searches)
@@ -1545,25 +1551,33 @@ def main() -> int:
                 if key in seeds.suppressed_names or "category" in rules.get(key, {}):
                     continue
                 # Search can suggest a new category without replacing the direct record.
-                repo = seeds.direct_targets.get(key, repo)
-                search_updates[key] = repo
-                category_repos.append(repo)
+                search_updates[key] = seeds.direct_targets.get(key, repo)
+                nominations[cat].append(repo)
 
-        category_repos.extend(seeds.by_category.get(cat, []))
+    # Rank after all searches so a later result also updates earlier categories.
+    # Only fresh nominations qualify, never an entry from the previous cache.
+    categories_data = {}
+    for cat, repos in nominations.items():
+        candidates = [search_updates.get(repo["full_name"].casefold(), repo) for repo in repos]
         categories_data[cat] = rank_category(
-            cat, category_repos, rules, activity_cutoff, seeds.redirects
+            cat, candidates, rules, activity_cutoff, seeds.redirects
         )
 
     update_repository_cache(local_data, search_updates, sources)
-    weekly = weekly_discovery(categories_data, history, today, seeds.redirects)
-    md_content = generate_markdown(categories_data, today=today, weekly=weekly)
     active_seeds = {name.casefold() for name, _ in sources}
     seed_redirects = {
         name: target for name, target in seeds.redirects.items() if name in active_seeds
     }
     try:
+        # A quota wait can cross midnight. Reapply the retention window and
+        # select the weekly baseline for the day we actually publish.
+        today = dt.datetime.now(dt.timezone.utc).date()
+        if today != started_at.date():
+            history = load_history(history_path, today)
+        weekly = weekly_discovery(categories_data, history, today, seeds.redirects)
+        md_content = generate_markdown(categories_data, today=today, weekly=weekly)
         publish_catalog(local_data, history, md_content, seed_redirects)
-    except OSError as exc:
+    except (ValueError, OSError) as exc:
         print(f"Could not publish catalog: {exc}", file=sys.stderr)
         return 1
 
