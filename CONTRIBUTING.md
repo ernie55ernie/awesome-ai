@@ -26,12 +26,16 @@ Pick the task a reader would try first, even if a project supports several.
 
 | Task | Category |
 | --- | --- |
+| Have an agent plan a task, choose tools or wait for approval | [AI Agents & Frameworks](README.md#ai-agents--frameworks) |
+| Connect a client, run a server or implement either side of the Model Context Protocol | [MCP Clients, Servers & SDKs](README.md#mcp-clients-servers--sdks) |
 | Train an adapter or use preference pairs to fine-tune a language model | [LLM Fine-Tuning & Post-Training](README.md#llm-fine-tuning--post-training) |
 | Generate training examples, label data or review model replies for training | [Synthetic Data & Annotation](README.md#synthetic-data--annotation) |
 | Download an existing corpus or benchmark dataset | [Datasets & Training Data](README.md#datasets--training-data) |
 | Score answers against references or compare prompt versions on the same cases | [LLM Evaluation](README.md#llm-evaluation) |
 | Trace a request, diagnose latency or track response metrics over time | [LLM Observability](README.md#llm-observability) |
 | Enforce a rule on input, output or tool use, or test a model’s safeguards before release | [LLM Guardrails & Safety Testing](README.md#llm-guardrails--safety-testing) |
+
+For MCP, describe what the client calls or the server exposes. Keep an agent with optional MCP support under its main task. For an MCP comparison, include a `connection` field such as `Local subprocess over stdio` and link to the transport instructions in the pull request. The [read-only order lookup](examples/mcp-order-lookup/README.md) shows how to test a tool with fictional data.
 
 Keep personal data and live customer traces out of submissions. For a training experiment, reserve evaluation cases before generating examples. Check the labels and remove near-duplicates of the reserved cases. For example, with a fictional 30-day return policy, compare the base and tuned models on the same two held-out orders.
 

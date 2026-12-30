@@ -12,6 +12,7 @@ Include resources related to:
 - Audio & Speech Processing
 - Generative Art & Video
 - AI Agents & Frameworks
+- MCP Clients, Servers & SDKs
 - RAG & Vector Systems
 - LLM Fine-Tuning & Post-Training
 - Synthetic Data & Annotation
@@ -69,6 +70,7 @@ For automatic search results and categorized seeds, the following categories req
 | Category | Examples of relevant work |
 | --- | --- |
 | AI Agents & Frameworks | Build or orchestrate agents, run a coding agent |
+| MCP Clients, Servers & SDKs | Implement a Model Context Protocol client or server, or provide an SDK for building them |
 | RAG & Vector Systems | Retrieve context for generation, store or search embeddings |
 | LLM Fine-Tuning & Post-Training | Fine-tune language models or provide a framework for LLM post-training |
 | Synthetic Data & Annotation | Generate synthetic examples or provide tools for labeling training data |
@@ -103,12 +105,13 @@ The updater checks visibility across all seed lookups before reporting a reviewe
 Reviewed entries in [curated.json](data/curated.json) can include two optional fields. Neither field affects eligibility, ranking or weekly star counts.
 
 - `tags` lists one to four distinct labels for tasks, capabilities or deployment contexts. Reuse existing labels such as `Local`, `Inference`, `GPU` and `Vector search`. Use up to 24 characters per tag, with letters and digits separated by single spaces or hyphens. CI treats `GPU` and `gpu` as duplicates. A tag such as `Production` describes a use case and carries no guarantee of reliability.
-- `comparison` adds a row with three plain-text fields. Use `name` for the display name (32 characters), `use_case` for a goal (90 characters) and `first_test` for a repeatable experiment (140 characters). These are maximum lengths. The generator links the name to the repository. Ordinary punctuation such as ampersands, colons and dashes is welcome. Keep Markdown, URLs, vertical bars, line breaks and benchmark claims out of the cells.
+- `comparison` adds a row with three shared plain-text fields. Use `name` for the display name (32 characters), `use_case` for a goal (90 characters) and `first_test` for a repeatable experiment (140 characters). Only MCP rows also require `connection` (80 characters) for the transport and deployment, such as `Local stdio or hosted Streamable HTTP`. These are maximum lengths. The generator links the name to the repository. Ordinary punctuation such as ampersands, colons and dashes is welcome. Keep Markdown, URLs, vertical bars, line breaks and benchmark claims out of the cells.
 
 | Comparison | Eligible category | What to compare |
 | --- | --- | --- |
 | Inference runtimes | Large Language Models (LLMs) | Hardware constraints, request load or input types |
 | Agent frameworks | AI Agents & Frameworks | Tool calls, roles or approval steps |
+| MCP tools | MCP Clients, Servers & SDKs | Client, server or SDK role, supported transports and where the server runs |
 | Vector databases | RAG & Vector Systems | Retrieval setup or filtering needs |
 | Fine-tuning frameworks | LLM Fine-Tuning & Post-Training | Adapter memory use, training configuration or preference pairs |
 | Synthetic data and annotation tools | Synthetic Data & Annotation | Example generation, label review or export formats |
@@ -117,6 +120,8 @@ Reviewed entries in [curated.json](data/curated.json) can include two optional f
 | Guardrails and safety tests | LLM Guardrails & Safety Testing | Format checks, tool permissions or offline safety reports |
 
 Choose one primary category for each reviewed project. Use LLM Fine-Tuning & Post-Training for tools that adapt language models, Reinforcement Learning for general RL algorithms and environments, and MLOps & Data Engineering for training infrastructure. List a released language model under Large Language Models (LLMs) and a fixed corpus under Datasets & Training Data. Reserve Synthetic Data & Annotation for tools that create or label examples.
+
+For MCP, look for an explicit client, server or SDK implementation. Compatibility claims, directories and benchmarks alone do not qualify. Use the reviewed path for a specialized client such as Inspector when the upstream description only mentions testing. Link to the transport documentation and give readers a small, reproducible check using public or fictional data.
 
 For training comparisons, identify the inputs, what changes between runs and what to measure. Check that the model and dataset terms permit the proposed use. Keep held-out cases separate from generated examples and training inputs.
 
@@ -134,6 +139,7 @@ A maintainer reviews the evidence and records the repository, rationale, evidenc
 - Langfuse traces LLM requests. Its [license](https://github.com/langfuse/langfuse/blob/main/LICENSE) applies MIT terms to the core with separate terms for enterprise code and third-party components.
 - Arize Phoenix supports trace inspection and experiments. Its [Elastic License 2.0](https://github.com/Arize-ai/phoenix/blob/main/LICENSE) permits self-hosting and modification but restricts offering substantial functionality as a hosted or managed service to third parties.
 - NeMo Guardrails checks model interactions and tool calls. Its [license file](https://github.com/NVIDIA-NeMo/Guardrails/blob/develop/LICENSE.md) declares Apache-2.0, including notice requirements for redistribution.
+- [MCP Inspector](https://github.com/modelcontextprotocol/inspector/blob/main/LICENSE), the [reference servers](https://github.com/modelcontextprotocol/servers/blob/main/LICENSE) and the [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) let readers test, run and build MCP implementations. GitHub reports `NOASSERTION` during their license transition. New code and specification contributions and code relicensed with consent use Apache-2.0. Earlier MIT contributions without consent remain MIT. Redistribution requires retaining the applicable licenses and notices and marking changes to Apache-2.0 files. Other documentation contributions use CC BY 4.0 and require attribution and disclosure of changes.
 
 ## Weekly discovery
 

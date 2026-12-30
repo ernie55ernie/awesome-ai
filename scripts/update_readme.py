@@ -68,6 +68,8 @@ GITHUB_REPO_RE = re.compile(
     r"https?://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)"
 )
 
+MCP_CATEGORY = "MCP Clients, Servers & SDKs"
+
 CATEGORIES: dict[str, list[str]] = {
     "Large Language Models (LLMs)": [
         'large language model stars:>500 fork:false archived:false',
@@ -88,6 +90,11 @@ CATEGORIES: dict[str, list[str]] = {
     "AI Agents & Frameworks": [
         '"agent framework" in:description stars:>500 fork:false archived:false',
         '"coding agent" in:description stars:>500 fork:false archived:false',
+    ],
+    MCP_CATEGORY: [
+        '"MCP client" in:description stars:>100 fork:false archived:false',
+        '"MCP server" in:description stars:>100 fork:false archived:false',
+        '"Model Context Protocol" "SDK" in:description stars:>100 fork:false archived:false',
     ],
     "RAG & Vector Systems": [
         '"retrieval-augmented generation" in:description stars:>500 fork:false archived:false',
@@ -161,6 +168,7 @@ REPO_NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 COMPARISON_TITLES = {
     "Large Language Models (LLMs)": "Inference runtimes",
     "AI Agents & Frameworks": "Agent frameworks",
+    MCP_CATEGORY: "MCP tools",
     "RAG & Vector Systems": "Vector databases",
     "LLM Fine-Tuning & Post-Training": "Fine-tuning frameworks",
     "Synthetic Data & Annotation": "Synthetic data and annotation tools",
@@ -433,6 +441,21 @@ GUARDRAIL_REMOVAL = re.compile(
     re.I,
 )
 
+MCP_NAME = r"(?:mcp(?: \(model context protocol\))?|model context protocol(?: \(mcp\))?)"
+MCP_ROLE = r"(?:clients?|servers?|sdks?)"
+MCP_IMPLEMENTATION = (
+    rf"(?:{MCP_NAME}[- ](?:reference )?{MCP_ROLE}|"
+    rf"{MCP_ROLE} for (?:the )?{MCP_NAME}(?: (?:clients?|servers?))?)"
+)
+MCP_MODIFIER = (
+    r"(?:open[- ]source|local|remote|desktop|terminal|cross-platform|lightweight|"
+    r"python|typescript|javascript|java|rust|go|c\+\+|c#|php|ruby|swift|kotlin)"
+)
+MCP_REFERENCE = (
+    r"(?:an? |the )?(?:curated )?(?:lists?|director(?:y|ies)|registr(?:y|ies)|"
+    r"benchmarks?|comparisons?|collections?|compatibility|surveys?)\b"
+)
+
 # Require a description that supports the category for ambiguous search and seed matches.
 CATEGORY_SIGNALS = {
     "AI Agents & Frameworks": re.compile(
@@ -442,6 +465,21 @@ CATEGORY_SIGNALS = {
         rf"\b(?:multi[- ]agents?|agent(?:ic)? {AGENT_FRAMEWORK_NOUN}s?|"
         rf"agent orchestration|{AUTONOMOUS_AGENT}|coding agent|"
         rf"{AGENT_PROVISION_VERB}\s+(?:ai(?:\s+coding)?|coding)\s+agents?)\b", re.I
+    ),
+    MCP_CATEGORY: re.compile(
+        # Require a role or an implementation claim. An agent that works
+        # with any MCP client, a server directory or a monitor is insufficient.
+        rf"(?:^|[.!?;]\s+)\W*"
+        rf"(?:(?:\w[\w.-]* is |(?:build|implement|provide|ship)s? )?(?:an? |the )?"
+        rf"(?:official (?:[\w.+-]+ )?|[\w.-]+['’]s official )?"
+        rf"(?:{MCP_MODIFIER} )*"
+        rf"(?:(?:framework|sdk|toolkit) (?:for building|to build) (?:an? )?)?"
+        rf"|[^.!?;]{{1,60}}? way to build ){MCP_IMPLEMENTATION}"
+        # Check the end of the whole role label, including "clients and servers".
+        rf"(?:(?: (?:and|or|&) |/)(?:{MCP_NAME} )?{MCP_ROLE})?"
+        rf"(?![,:—-]\s*{MCP_REFERENCE})"
+        rf"(?=$|[.,:;!?)—]| (?:for|in|to|that|with|using|over|built|written|which)\b)",
+        re.I,
     ),
     "RAG & Vector Systems": re.compile(
         r"\b(?:retrieval[- ]augmented generation|retriev(?:es?|ing) context for generation|"
@@ -884,6 +922,15 @@ def is_license_url(name: str, url: object) -> bool:
     return re.fullmatch(r"[\w.-]+(?:/[\w.-]+)+", url[len(prefix):]) is not None
 
 
+def comparison_columns(category: str) -> dict[str, tuple[str, int]]:
+    """Keep column order, headings and plain-text limits in one place."""
+    columns = {"use_case": ("Goal", 90), "name": ("Start with", 32)}
+    if category == MCP_CATEGORY:
+        columns["connection"] = ("Transport and deployment", 80)
+    columns["first_test"] = ("First experiment", 140)
+    return columns
+
+
 def validate_discovery_fields(name: str, rule: dict[str, Any]) -> None:
     if "tags" in rule:
         tags = rule["tags"]
@@ -901,14 +948,14 @@ def validate_discovery_fields(name: str, rule: dict[str, Any]) -> None:
     if "comparison" not in rule:
         return
     row = rule["comparison"]
-    limits = {"name": 32, "use_case": 90, "first_test": 140}
+    columns = comparison_columns(rule["category"])
     if (
         rule["category"] not in COMPARISON_TITLES
-        or not isinstance(row, dict) or row.keys() != limits.keys()
+        or not isinstance(row, dict) or row.keys() != columns.keys()
     ):
         raise ValueError(f"Invalid comparison for {name} in {rule['category']}")
     # Only the generator supplies the table markup and repository link.
-    for field, limit in limits.items():
+    for field, (_, limit) in columns.items():
         value = row[field]
         if (
             not isinstance(value, str) or not 1 <= len(value) <= limit
@@ -1244,6 +1291,7 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
     tables = []
     links = []
     for category, title in COMPARISON_TITLES.items():
+        columns = comparison_columns(category)
         rows = []
         for repo in categories.get(category, []):
             if "comparison" not in repo:
@@ -1253,16 +1301,24 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
                 key: value.replace("&", "&amp;").replace("_", r"\_")
                 for key, value in repo["comparison"].items()
             }
-            tool = f"[{row['name']}]({repo['html_url']})"
-            rows.append(f"| {row['use_case']} | {tool} | {row['first_test']} |")
+            row["name"] = f"[{row['name']}]({repo['html_url']})"
+            rows.append("| " + " | ".join(row[key] for key in columns) + " |")
         if len(rows) < 2:
             continue
         links.append(category_link(title))
+        tables.extend([f"### {title}", ""])
+        if category == MCP_CATEGORY:
+            tables.extend([
+                "A Model Context Protocol (MCP) client discovers and calls tools exposed by a "
+                "server. Use an SDK to build either side. With `stdio`, the client starts a local "
+                "process. With Streamable HTTP, it connects to a running server by URL.",
+                "",
+                "Try both sides in the [read-only order lookup](examples/mcp-order-lookup/README.md).",
+                "",
+            ])
         tables.extend([
-            f"### {title}",
-            "",
-            "| Goal | Start with | First experiment |",
-            "| --- | --- | --- |",
+            "| " + " | ".join(heading for heading, _ in columns.values()) + " |",
+            "| --- " * len(columns) + "|",
             *rows,
             "",
         ])
@@ -1276,7 +1332,7 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
         "",
         "Choose a goal and try the suggested experiment. When comparing tools for the same task, "
         "keep the inputs and expected results fixed. Search the [catalog](#contents) "
-        "for tags such as `Local`, `RAG`, `LoRA`, `Synthetic data`, `Tracing` or `Guardrails`.",
+        "for tags such as `Local`, `MCP`, `RAG`, `LoRA`, `Synthetic data`, `Tracing` or `Guardrails`.",
         "",
         "Use a fictional 30-day return policy. Reserve two mock orders for evaluation before "
         "generating training examples. Expect approval on day 14 and a refusal on day 45. "
@@ -1286,8 +1342,13 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
         "### How the pieces fit together",
         "",
         "A customer asks, “Can I return this order?” The agent retrieves the policy from a "
-        "vector database and checks access before calling a Model Context Protocol (MCP) tool. "
-        "Record timings for each step and redact personal data before exporting traces.",
+        "vector database. Its MCP client calls a read-only order lookup. The server checks "
+        "ownership before returning the delivery age. Record timings for each step and "
+        "redact personal data before exporting traces.",
+        "",
+        "The [local walkthrough](examples/mcp-order-lookup/README.md) uses four fictional order IDs "
+        "and runs without a model or API key. Check the 14-day and 45-day decisions, then verify "
+        "that another customer’s order and an unknown ID both return `unavailable`.",
         "",
         "For training, generate requests for other order ages. Check replies against the policy "
         "and remove near-duplicates of the reserved cases. Give the base and tuned models the same "
@@ -1296,10 +1357,10 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
         "```mermaid",
         "flowchart TD",
         "    Q[Customer question] --> V[Agent retrieves return policy]",
-        "    V --> C{Order access allowed?}",
-        "    C -->|Yes| T[MCP order lookup]",
+        "    V --> T[MCP client requests order age]",
+        "    T --> C{Can the server return this order?}",
         "    C -->|No| H[Escalate to a person]",
-        "    T --> M[Model drafts a reply]",
+        "    C -->|Yes| M[Model drafts a reply using the delivery age]",
         "    M --> G{Policy and format checks pass?}",
         "    G -->|Yes| R[Send reply]",
         "    G -->|No| H",

@@ -36,7 +36,7 @@ jobs:
           token: ''
           args: >-
             --offline --include-fragments --no-progress --root-dir "${{ github.workspace }}"
-            '*.md' .github/PULL_REQUEST_TEMPLATE.md
+            '*.md' .github/PULL_REQUEST_TEMPLATE.md examples/mcp-order-lookup/README.md
       - name: Check local links and anchors in all reviewed entries
         working-directory: ${{ runner.temp }}/preview
         run: lychee --offline --include-fragments --no-progress --root-dir "$PWD" README.md
@@ -47,3 +47,19 @@ jobs:
           npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund awesome-lint@2.3.0 remark-lint-no-repeat-punctuation@0.1.4
           node --test tests/test_lint_readme.mjs
           node scripts/lint_readme.mjs "$RUNNER_TEMP/preview/README.md"
+
+  mcp-order-lookup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify the read-only walkthrough over stdio
+        working-directory: examples/mcp-order-lookup
+        run: |
+          python -m pip install -r requirements.txt
+          python client.py

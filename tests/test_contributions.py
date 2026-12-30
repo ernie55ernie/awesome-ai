@@ -179,12 +179,15 @@ class ContributionTests(unittest.TestCase):
         reviewed = {}
         for category in update_readme.COMPARISON_TITLES:
             for name in ("alpha", "beta"):
-                reviewed[f"owner/tool{len(reviewed)}"] = {
+                key = f"owner/tool{len(reviewed)}"
+                reviewed[key] = {
                     "category": category, "description": "Example tool.", "tags": ["Local"],
                     "comparison": {
                         "name": f"_{name}_", "use_case": "Original goal", "first_test": "Try it.",
                     },
                 }
+                if category == update_readme.MCP_CATEGORY:
+                    reviewed[key]["comparison"]["connection"] = "Local stdio"
         submissions = checks.Submissions.parse("", json.dumps(reviewed))
         cache.return_value = {name: public_repo(name) for name in reviewed}
         published = checks.render_preview(submissions, "## Weekly discovery\n\n## Contents\n")

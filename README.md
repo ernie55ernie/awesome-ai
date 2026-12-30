@@ -8,9 +8,9 @@ Find AI tools, frameworks and datasets [by task](#contents). The catalog updates
 
 ## Compare tools
 
-[Inference runtimes](#inference-runtimes) · [Agent frameworks](#agent-frameworks) · [Vector databases](#vector-databases) · [Fine-tuning frameworks](#fine-tuning-frameworks) · [Synthetic data and annotation tools](#synthetic-data-and-annotation-tools) · [Evaluation tools](#evaluation-tools) · [Tracing and monitoring](#tracing-and-monitoring) · [Guardrails and safety tests](#guardrails-and-safety-tests)
+[Inference runtimes](#inference-runtimes) · [Agent frameworks](#agent-frameworks) · [MCP tools](#mcp-tools) · [Vector databases](#vector-databases) · [Fine-tuning frameworks](#fine-tuning-frameworks) · [Synthetic data and annotation tools](#synthetic-data-and-annotation-tools) · [Evaluation tools](#evaluation-tools) · [Tracing and monitoring](#tracing-and-monitoring) · [Guardrails and safety tests](#guardrails-and-safety-tests)
 
-Choose a goal and try the suggested experiment. When comparing tools for the same task, keep the inputs and expected results fixed. Search the [catalog](#contents) for tags such as `Local`, `RAG`, `LoRA`, `Synthetic data`, `Tracing` or `Guardrails`.
+Choose a goal and try the suggested experiment. When comparing tools for the same task, keep the inputs and expected results fixed. Search the [catalog](#contents) for tags such as `Local`, `MCP`, `RAG`, `LoRA`, `Synthetic data`, `Tracing` or `Guardrails`.
 
 Use a fictional 30-day return policy. Reserve two mock orders for evaluation before generating training examples. Expect approval on day 14 and a refusal on day 45. Some scoring metrics require a judge model.
 
@@ -30,6 +30,21 @@ Use a fictional 30-day return policy. Reserve two mock orders for evaluation bef
 | Use the same tools with different model providers | [LangChain](https://github.com/langchain-ai/langchain) | Give two models the same lookup task and compare their tool calls. |
 | Divide work among agents with different roles | [CrewAI](https://github.com/crewAIInc/crewAI) | Have a researcher gather sources and a writer turn them into a brief. |
 | Pause a workflow for human approval | [LangGraph](https://github.com/langchain-ai/langgraph) | Save a draft, interrupt for edits, then resume from the saved state. |
+
+### MCP tools
+
+A Model Context Protocol (MCP) client discovers and calls tools exposed by a server. Use an SDK to build either side. With `stdio`, the client starts a local process. With Streamable HTTP, it connects to a running server by URL.
+
+Try both sides in the [read-only order lookup](examples/mcp-order-lookup/README.md).
+
+| Goal | Start with | Transport and deployment | First experiment |
+| --- | --- | --- | --- |
+| Test a client against a known server | [MCP reference servers](https://github.com/modelcontextprotocol/servers) | Local process over stdio or a Streamable HTTP service | Call the Everything server’s echo tool over stdio, then over Streamable HTTP on localhost. Check that both replies repeat your message. |
+| Check what a browser agent can see | [Playwright MCP](https://github.com/microsoft/playwright-mcp) | Local browser server over stdio or HTTP | Open a test page in an isolated browser profile. Check that browser\_snapshot reports the visible heading and its level. |
+| Read issues without offering write tools | [GitHub MCP Server](https://github.com/github/github-mcp-server) | Local stdio or GitHub-hosted Streamable HTTP | Enable the issues toolset in read-only mode. Read issue 1 in ernie55ernie/awesome-ai and verify that issue\_write is absent. |
+| Build a read-only order lookup | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | Python subprocess over stdio or a Streamable HTTP service | Run the four local lookups. Verify that an unknown order and another customer’s order both return unavailable. |
+| Validate tool arguments in a Node.js server | [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | Node.js subprocess over stdio or a Streamable HTTP service | Call the SDK example’s greet tool with the name Ada. Omit the required name on the next call and check for a validation error. |
+| Check a server before connecting an agent | [MCP Inspector](https://github.com/modelcontextprotocol/inspector) | Local client for stdio or Streamable HTTP | List the order lookup tool and inspect its inputs. Try R1001 and R1003. Only R1001 should return a delivery age. |
 
 ### Vector databases
 
@@ -82,17 +97,19 @@ Use a fictional 30-day return policy. Reserve two mock orders for evaluation bef
 
 ### How the pieces fit together
 
-A customer asks, “Can I return this order?” The agent retrieves the policy from a vector database and checks access before calling a Model Context Protocol (MCP) tool. Record timings for each step and redact personal data before exporting traces.
+A customer asks, “Can I return this order?” The agent retrieves the policy from a vector database. Its MCP client calls a read-only order lookup. The server checks ownership before returning the delivery age. Record timings for each step and redact personal data before exporting traces.
+
+The [local walkthrough](examples/mcp-order-lookup/README.md) uses four fictional order IDs and runs without a model or API key. Check the 14-day and 45-day decisions, then verify that another customer’s order and an unknown ID both return `unavailable`.
 
 For training, generate requests for other order ages. Check replies against the policy and remove near-duplicates of the reserved cases. Give the base and tuned models the same policy and held-out orders. These two cases are a smoke test.
 
 ```mermaid
 flowchart TD
     Q[Customer question] --> V[Agent retrieves return policy]
-    V --> C{Order access allowed?}
-    C -->|Yes| T[MCP order lookup]
+    V --> T[MCP client requests order age]
+    T --> C{Can the server return this order?}
     C -->|No| H[Escalate to a person]
-    T --> M[Model drafts a reply]
+    C -->|Yes| M[Model drafts a reply using the delivery age]
     M --> G{Policy and format checks pass?}
     G -->|Yes| R[Send reply]
     G -->|No| H
@@ -126,7 +143,7 @@ Each preview highlights up to 5 projects, with at most 2 per category when possi
 
 ### New to the list
 
-Showing 5 of 70 new or returning projects since 2026-12-23, starting with the fewest stars.
+Showing 5 of 80 new or returning projects since 2026-12-23, starting with the fewest stars.
 
 | Project | Category | What it does | Stars |
 | --- | --- | --- | ---: |
@@ -137,10 +154,11 @@ Showing 5 of 70 new or returning projects since 2026-12-23, starting with the fe
 | [HuangZC0419/Label-fast](https://github.com/HuangZC0419/Label-fast) | [Synthetic Data & Annotation](#synthetic-data--annotation) | 数据标注与分类工具 Label-Fast：离线多模态标注平台，PDF 混合标注可导出原版式标注 PDF（逐行高亮 + 图/表/公式框），覆盖文本 NER/RE、图像框选、VQA、国标分类与 RoBERTa-CRF 训练。Offline multimodal annotation toolkit… | 827 |
 
 <details>
-<summary>Browse all 70 new or returning projects by category</summary>
+<summary>Browse all 80 new or returning projects by category</summary>
 
 | Project | Category | What it does | Stars |
 | --- | --- | --- | ---: |
+| [QwenLM/Qwen-Agent](https://github.com/QwenLM/Qwen-Agent) | [AI Agents & Frameworks](#ai-agents--frameworks) | Agent framework and applications built upon Qwen&gt;=3.0, featuring Function Calling, MCP, Code Interpreter, RAG, Chrome extension, etc. | 17,361 |
 | [camel-ai/camel](https://github.com/camel-ai/camel) | [AI Agents & Frameworks](#ai-agents--frameworks) | 🐫 CAMEL: The first and the best multi-agent framework. Finding the Scaling Law of Agents. https://www.camel-ai.org | 18,178 |
 | [earendil-works/pi](https://github.com/earendil-works/pi) | [AI Agents & Frameworks](#ai-agents--frameworks) | AI agent toolkit: unified LLM API, agent loop, TUI, coding agent CLI | 130,666 |
 | [openai/codex](https://github.com/openai/codex) | [AI Agents & Frameworks](#ai-agents--frameworks) | Coding agent that runs in your terminal | 140,710 |
@@ -185,6 +203,15 @@ Showing 5 of 70 new or returning projects since 2026-12-23, starting with the fe
 | [langfuse/langfuse](https://github.com/langfuse/langfuse) | [LLM Observability](#llm-observability) | Trace model calls, retrieval and tools in one request to inspect latency, token use and costs. | 39,229 |
 | [AI4Finance-Foundation/FinGPT](https://github.com/AI4Finance-Foundation/FinGPT) | [Large Language Models (LLMs)](#large-language-models-llms) | FinGPT: Open-Source Financial Large Language Models! Revolutionize 🔥 We release the trained model on HuggingFace. | 21,881 |
 | [QwenLM/Qwen](https://github.com/QwenLM/Qwen) | [Large Language Models (LLMs)](#large-language-models-llms) | The official repo of Qwen (通义千问) chat & pretrained large language model proposed by Alibaba Group. | 22,253 |
+| [modelcontextprotocol/java-sdk](https://github.com/modelcontextprotocol/java-sdk) | [MCP Clients, Servers & SDKs](#mcp-clients-servers--sdks) | The official Java SDK for Model Context Protocol servers and clients. Maintained in collaboration with Spring AI | 3,790 |
+| [firecrawl/firecrawl-mcp-server](https://github.com/firecrawl/firecrawl-mcp-server) | [MCP Clients, Servers & SDKs](#mcp-clients-servers--sdks) | Official Firecrawl MCP server, the context API for AI agents: search, scrape, and interact with the web, plus parse, crawl, map, Agent and Monitor,… | 8,179 |
+| [modelcontextprotocol/inspector](https://github.com/modelcontextprotocol/inspector) | [MCP Clients, Servers & SDKs](#mcp-clients-servers--sdks) | Use a test client to inspect tool schemas and call an MCP server from a browser or the command line. | 11,602 |
+| [mobile-next/mobile-mcp](https://github.com/mobile-next/mobile-mcp) | [MCP Clients, Servers & SDKs](#mcp-clients-servers--sdks) | Mobile MCP: let AI agents drive your iOS and Android apps. MCP server for simulators, emulators and real devices. Works with Claude Code, Codex,… | 11,708 |
+| [modelcontextprotocol/typescript-sdk](https://github.com/modelcontextprotocol/typescript-sdk) | [MCP Clients, Servers & SDKs](#mcp-clients-servers--sdks) | Register tools with input schemas in TypeScript and connect a client to a local or hosted MCP server. | 14,030 |
+| [PrefectHQ/fastmcp](https://github.com/PrefectHQ/fastmcp) | [MCP Clients, Servers & SDKs](#mcp-clients-servers--sdks) | 🚀 The fast, Pythonic way to build MCP servers and clients. | 29,183 |
+| [github/github-mcp-server](https://github.com/github/github-mcp-server) | [MCP Clients, Servers & SDKs](#mcp-clients-servers--sdks) | Let a client inspect GitHub issues, pull requests and repository files with a configurable set of tools. | 35,655 |
+| [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp) | [MCP Clients, Servers & SDKs](#mcp-clients-servers--sdks) | Let an MCP client navigate a browser and inspect page elements through accessibility snapshots. | 41,693 |
+| [modelcontextprotocol/servers](https://github.com/modelcontextprotocol/servers) | [MCP Clients, Servers & SDKs](#mcp-clients-servers--sdks) | Run reference servers to explore how clients discover tools, read resources and use prompts. | 93,318 |
 | [cloudquery/cloudquery](https://github.com/cloudquery/cloudquery) | [MLOps & Data Engineering](#mlops--data-engineering) | Data pipelines for cloud config and security data. Build cloud asset inventory, CSPM, FinOps, and vulnerability management solutions. Extract from… | 6,600 |
 | [clearml/clearml](https://github.com/clearml/clearml) | [MLOps & Data Engineering](#mlops--data-engineering) | ClearML - Auto-Magical CI/CD to streamline your AI workload. Experiment Management, Data Management, Pipeline, Orchestration, Scheduling & Serving in… | 6,999 |
 | [mage-ai/mage-ai](https://github.com/mage-ai/mage-ai) | [MLOps & Data Engineering](#mlops--data-engineering) | 🧙 Build, run, and manage data pipelines for integrating and transforming data. | 8,871 |
@@ -221,6 +248,7 @@ Showing 5 of 70 new or returning projects since 2026-12-23, starting with the fe
 - [Audio & Speech Processing](#audio--speech-processing)
 - [Generative Art & Video](#generative-art--video)
 - [AI Agents & Frameworks](#ai-agents--frameworks)
+- [MCP Clients, Servers & SDKs](#mcp-clients-servers--sdks)
 - [RAG & Vector Systems](#rag--vector-systems)
 - [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training)
 - [Synthetic Data & Annotation](#synthetic-data--annotation)
@@ -292,12 +320,25 @@ Showing 5 of 70 new or returning projects since 2026-12-23, starting with the fe
 - [cline/cline](https://github.com/cline/cline) `Agents` `Coding` `Human review` — Review a coding agent's proposed edits in your editor and approve terminal commands as it works. `TypeScript` · ⭐ 72,449 · forks 8,301 · updated 2026-12-23 · license Apache-2.0 · **Reviewed**
 - [crewAIInc/crewAI](https://github.com/crewAIInc/crewAI) `Agents` `Multi-agent` `Workflows` — Assign roles and tasks to cooperating agents and coordinate their work with event-driven Python workflows. `Python` · ⭐ 62,408 · forks 9,714 · updated 2026-12-30 · license MIT · **Reviewed**
 - [langchain-ai/langgraph](https://github.com/langchain-ai/langgraph) `Agents` `Workflows` `Human review` — Build agents that save workflow state, pause for human review and resume after interruptions. `Python` · ⭐ 47,024 · forks 8,222 · updated 2026-12-30 · license MIT · **Reviewed**
-- [modelcontextprotocol/python-sdk](https://github.com/modelcontextprotocol/python-sdk) `MCP` `Tool use` — Build Python clients and servers that exchange tools, prompts and resources over the Model Context Protocol. `Python` · ⭐ 25,336 · forks 4,344 · updated 2026-12-23 · license MIT · **Reviewed**
 - [anomalyco/opencode](https://github.com/anomalyco/opencode) — The open source coding agent. `Rust` · ⭐ 237,902 · forks 33,004 · updated 2026-12-30 · license MIT
 - [openai/codex](https://github.com/openai/codex) — Coding agent that runs in your terminal `Rust` · ⭐ 140,710 · forks 22,292 · updated 2026-12-28 · license Apache-2.0
 - [earendil-works/pi](https://github.com/earendil-works/pi) — AI agent toolkit: unified LLM API, agent loop, TUI, coding agent CLI `TypeScript` · ⭐ 130,666 · forks 17,041 · updated 2026-12-30 · license MIT
 - [FoundationAgents/MetaGPT](https://github.com/FoundationAgents/MetaGPT) — 🌟 The Multi-Agent Framework: First AI Software Company, Towards Natural Language Programming `Python` · ⭐ 71,893 · forks 9,181 · updated 2026-01-21 · license MIT
 - [camel-ai/camel](https://github.com/camel-ai/camel) — 🐫 CAMEL: The first and the best multi-agent framework. Finding the Scaling Law of Agents. https://www.camel-ai.org `Python` · ⭐ 18,178 · forks 2,201 · updated 2026-12-30 · license Apache-2.0
+- [QwenLM/Qwen-Agent](https://github.com/QwenLM/Qwen-Agent) — Agent framework and applications built upon Qwen>=3.0, featuring Function Calling, MCP, Code Interpreter, RAG, Chrome extension, etc. `Python` · ⭐ 17,361 · forks 1,829 · updated 2026-03-04 · license Apache-2.0
+
+## MCP Clients, Servers & SDKs
+
+- [modelcontextprotocol/servers](https://github.com/modelcontextprotocol/servers) `MCP` `Server` `Examples` — Run reference servers to explore how clients discover tools, read resources and use prompts. `TypeScript` · ⭐ 93,318 · forks 12,116 · updated 2026-12-30 · license [terms](https://github.com/modelcontextprotocol/servers/blob/main/LICENSE) · **Reviewed**
+- [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp) `MCP` `Server` `Browser` `Testing` — Let an MCP client navigate a browser and inspect page elements through accessibility snapshots. `TypeScript` · ⭐ 41,693 · forks 3,718 · updated 2026-12-28 · license Apache-2.0 · **Reviewed**
+- [github/github-mcp-server](https://github.com/github/github-mcp-server) `MCP` `Server` `GitHub` — Let a client inspect GitHub issues, pull requests and repository files with a configurable set of tools. `Go` · ⭐ 35,655 · forks 5,668 · updated 2026-12-30 · license MIT · **Reviewed**
+- [modelcontextprotocol/python-sdk](https://github.com/modelcontextprotocol/python-sdk) `MCP` `SDK` `Client` `Server` — Expose typed Python functions as MCP tools and call them from a Python client. `Python` · ⭐ 25,336 · forks 4,344 · updated 2026-12-23 · license MIT · **Reviewed**
+- [modelcontextprotocol/typescript-sdk](https://github.com/modelcontextprotocol/typescript-sdk) `MCP` `SDK` `Client` `Server` — Register tools with input schemas in TypeScript and connect a client to a local or hosted MCP server. `TypeScript` · ⭐ 14,030 · forks 2,584 · updated 2026-12-29 · license [terms](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) · **Reviewed**
+- [modelcontextprotocol/inspector](https://github.com/modelcontextprotocol/inspector) `MCP` `Client` `Testing` `CLI` — Use a test client to inspect tool schemas and call an MCP server from a browser or the command line. `TypeScript` · ⭐ 11,602 · forks 1,627 · updated 2026-12-26 · license [terms](https://github.com/modelcontextprotocol/inspector/blob/main/LICENSE) · **Reviewed**
+- [PrefectHQ/fastmcp](https://github.com/PrefectHQ/fastmcp) — 🚀 The fast, Pythonic way to build MCP servers and clients. `Python` · ⭐ 29,183 · forks 2,873 · updated 2026-12-30 · license Apache-2.0
+- [mobile-next/mobile-mcp](https://github.com/mobile-next/mobile-mcp) — Mobile MCP: let AI agents drive your iOS and Android apps. MCP server for simulators, emulators and real devices. Works with Claude Code, Codex, Cursor and any MCP client. `TypeScript` · ⭐ 11,708 · forks 1,038 · updated 2026-12-30 · license Apache-2.0
+- [firecrawl/firecrawl-mcp-server](https://github.com/firecrawl/firecrawl-mcp-server) — Official Firecrawl MCP server, the context API for AI agents: search, scrape, and interact with the web, plus parse, crawl, map, Agent and Monitor, from any MCP client. `JavaScript` · ⭐ 8,179 · forks 988 · updated 2026-12-30 · license MIT
+- [modelcontextprotocol/java-sdk](https://github.com/modelcontextprotocol/java-sdk) — The official Java SDK for Model Context Protocol servers and clients. Maintained in collaboration with Spring AI `Java` · ⭐ 3,790 · forks 1,054 · updated 2026-12-28 · license MIT
 
 ## RAG & Vector Systems
 

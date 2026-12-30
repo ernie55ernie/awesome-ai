@@ -84,11 +84,6 @@
       "first_test": "Give two models the same lookup task and compare their tool calls."
     }
   },
-  "modelcontextprotocol/python-sdk": {
-    "category": "AI Agents & Frameworks",
-    "description": "Build Python clients and servers that exchange tools, prompts and resources over the Model Context Protocol.",
-    "tags": ["MCP", "Tool use"]
-  },
   "langchain-ai/langgraph": {
     "category": "AI Agents & Frameworks",
     "description": "Build agents that save workflow state, pause for human review and resume after interruptions.",
@@ -113,6 +108,75 @@
     "category": "AI Agents & Frameworks",
     "description": "Review a coding agent's proposed edits in your editor and approve terminal commands as it works.",
     "tags": ["Agents", "Coding", "Human review"]
+  },
+  "modelcontextprotocol/inspector": {
+    "category": "MCP Clients, Servers & SDKs",
+    "description": "Use a test client to inspect tool schemas and call an MCP server from a browser or the command line.",
+    "license_url": "https://github.com/modelcontextprotocol/inspector/blob/main/LICENSE",
+    "tags": ["MCP", "Client", "Testing", "CLI"],
+    "comparison": {
+      "name": "MCP Inspector",
+      "use_case": "Check a server before connecting an agent",
+      "connection": "Local client for stdio or Streamable HTTP",
+      "first_test": "List the order lookup tool and inspect its inputs. Try R1001 and R1003. Only R1001 should return a delivery age."
+    }
+  },
+  "modelcontextprotocol/servers": {
+    "category": "MCP Clients, Servers & SDKs",
+    "description": "Run reference servers to explore how clients discover tools, read resources and use prompts.",
+    "license_url": "https://github.com/modelcontextprotocol/servers/blob/main/LICENSE",
+    "tags": ["MCP", "Server", "Examples"],
+    "comparison": {
+      "name": "MCP reference servers",
+      "use_case": "Test a client against a known server",
+      "connection": "Local process over stdio or a Streamable HTTP service",
+      "first_test": "Call the Everything server’s echo tool over stdio, then over Streamable HTTP on localhost. Check that both replies repeat your message."
+    }
+  },
+  "modelcontextprotocol/python-sdk": {
+    "category": "MCP Clients, Servers & SDKs",
+    "description": "Expose typed Python functions as MCP tools and call them from a Python client.",
+    "tags": ["MCP", "SDK", "Client", "Server"],
+    "comparison": {
+      "name": "MCP Python SDK",
+      "use_case": "Build a read-only order lookup",
+      "connection": "Python subprocess over stdio or a Streamable HTTP service",
+      "first_test": "Run the four local lookups. Verify that an unknown order and another customer’s order both return unavailable."
+    }
+  },
+  "modelcontextprotocol/typescript-sdk": {
+    "category": "MCP Clients, Servers & SDKs",
+    "description": "Register tools with input schemas in TypeScript and connect a client to a local or hosted MCP server.",
+    "license_url": "https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE",
+    "tags": ["MCP", "SDK", "Client", "Server"],
+    "comparison": {
+      "name": "MCP TypeScript SDK",
+      "use_case": "Validate tool arguments in a Node.js server",
+      "connection": "Node.js subprocess over stdio or a Streamable HTTP service",
+      "first_test": "Call the SDK example’s greet tool with the name Ada. Omit the required name on the next call and check for a validation error."
+    }
+  },
+  "github/github-mcp-server": {
+    "category": "MCP Clients, Servers & SDKs",
+    "description": "Let a client inspect GitHub issues, pull requests and repository files with a configurable set of tools.",
+    "tags": ["MCP", "Server", "GitHub"],
+    "comparison": {
+      "name": "GitHub MCP Server",
+      "use_case": "Read issues without offering write tools",
+      "connection": "Local stdio or GitHub-hosted Streamable HTTP",
+      "first_test": "Enable the issues toolset in read-only mode. Read issue 1 in ernie55ernie/awesome-ai and verify that issue_write is absent."
+    }
+  },
+  "microsoft/playwright-mcp": {
+    "category": "MCP Clients, Servers & SDKs",
+    "description": "Let an MCP client navigate a browser and inspect page elements through accessibility snapshots.",
+    "tags": ["MCP", "Server", "Browser", "Testing"],
+    "comparison": {
+      "name": "Playwright MCP",
+      "use_case": "Check what a browser agent can see",
+      "connection": "Local browser server over stdio or HTTP",
+      "first_test": "Open a test page in an isolated browser profile. Check that browser_snapshot reports the visible heading and its level."
+    }
   },
   "run-llama/llama_index": {
     "category": "RAG & Vector Systems",

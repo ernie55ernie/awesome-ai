@@ -516,6 +516,21 @@ class UpdateReadmeTests(unittest.TestCase):
         self.assertIn("<td>Split source_id into “A” and “B” using &amp;vert;.</td>", table)
         self.assertIn("<td>Repeat the test — compare time to first token.</td>", table)
 
+    def test_connection_is_required_only_in_mcp_comparison_rows(self):
+        row = {"name": "Example", "use_case": "Test a client", "first_test": "List tools."}
+        rule = {"category": update_readme.MCP_CATEGORY}
+        check = update_readme.validate_discovery_fields
+        check("org/server", rule)
+        valid = row | {"connection": "Local stdio or hosted Streamable HTTP"}
+        check("org/server", rule | {"comparison": valid})
+        with self.assertRaises(ValueError):
+            check("org/server", rule | {"comparison": row})
+        for value in (None, "", "x" * 81, "Local | Hosted", "Use [stdio](docs)", "Two\nlines"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                check("org/server", rule | {"comparison": row | {"connection": value}})
+        with self.assertRaises(ValueError):
+            check("org/agent", {"category": "AI Agents & Frameworks", "comparison": valid})
+
     def test_comparisons_follow_ranked_eligible_entries_across_refreshes(self):
         category = "Large Language Models (LLMs)"
         tools = ["One", "Two", "Three"]
@@ -2366,6 +2381,47 @@ class UpdateReadmeTests(unittest.TestCase):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_mcp_discovery_requires_an_implementation(self):
+        for description in (
+            "MCP server for calendars",
+            "GitHub's official MCP Server",
+            "Official Firecrawl MCP server, the context API for AI agents",
+            "MCP client and server for local tools",
+            "An open-source desktop MCP client",
+            "Build MCP clients and servers in Python",
+            "A toolkit for building MCP servers",
+            "A local Model Context Protocol (MCP) server for databases",
+            "Model Context Protocol Reference Servers",
+            "An SDK for the Model Context Protocol",
+            "The official Java SDK for Model Context Protocol servers and clients",
+            "The fast, Pythonic way to build MCP servers and clients.",
+            "MCP-compatible assistant. Provides an MCP server for search.",
+            "Example is a TypeScript MCP SDK.",
+        ):
+            with self.subTest(description=description):
+                self.assertTrue(update_readme.matches_category(update_readme.MCP_CATEGORY, description))
+        for description in (
+            "Agent framework with MCP support",
+            "Works with Claude Code, Cursor and any MCP client.",
+            "Connect to MCP servers from an agent",
+            "AI tools using the Model Context Protocol SDK",
+            "Monitor your MCP server",
+            "A registry of MCP servers",
+            "A collection of MCP clients.",
+            "MCP client compatibility matrix",
+            "MCP server benchmarks",
+            "MCP clients and servers benchmark",
+            "MCP server and client compatibility matrix",
+            "MCP servers: a directory of community tools",
+            "MCP clients — a curated list of implementations",
+            "MCP serverless deployment tools",
+            "A tutorial on how to build MCP clients",
+            "A test suite for the MCP SDK",
+            "Multi-channel processor (MCP)",
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(update_readme.matches_category(update_readme.MCP_CATEGORY, description))
+
     def test_category_relevance_filters_false_matches_before_ranking(self):
         tuning = "LLM Fine-Tuning & Post-Training"
         synthetic = "Synthetic Data & Annotation"
@@ -3636,6 +3692,7 @@ class GenerateMarkdownTests(unittest.TestCase):
             "Audio & Speech Processing": "audio--speech-processing",
             "Generative Art & Video": "generative-art--video",
             "AI Agents & Frameworks": "ai-agents--frameworks",
+            "MCP Clients, Servers & SDKs": "mcp-clients-servers--sdks",
             "RAG & Vector Systems": "rag--vector-systems",
             "LLM Fine-Tuning & Post-Training": "llm-fine-tuning--post-training",
             "Synthetic Data & Annotation": "synthetic-data--annotation",
