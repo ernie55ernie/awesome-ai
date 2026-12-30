@@ -17,6 +17,7 @@ Use the [contribution guide](https://github.com/ernie55ernie/awesome-ai/blob/mai
 | Comparison (optional) | <!-- Name the goal, a repeatable first experiment and a link to the project documentation. --> |
 
 <!-- For a training experiment, explain how to keep evaluation examples out of the training data. -->
+<!-- For an MCP comparison, identify the client, server or SDK role and link to the supported transport and deployment instructions. -->
 
 - [ ] I checked the catalog and pending submissions for duplicates.
 - [ ] I verified the inclusion criteria or explained the requested exception with supporting evidence.
