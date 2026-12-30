@@ -412,13 +412,14 @@
     "full_name": "cvat-ai/cvat",
     "name": "cvat",
     "html_url": "https://github.com/cvat-ai/cvat",
-    "description": "Computer Vision Annotation Tool (CVAT) is a leading platform for building high-quality visual datasets for vision AI. It offers open-source, cloud, and enterprise products, as well as labeling services, for image, video, and 3D annotation with AI-assisted labeling, quality assurance, team collaboration, analytics, and developer APIs.",
+    "description": "CVAT is a leading data annotation platform for image, video, audio, and 3D datasets. It offers open-source, cloud, and enterprise products, as well as labeling services, with AI-assisted labeling, quality assurance, team collaboration, analytics, and developer APIs.",
     "language": "Python",
-    "stargazers_count": 16862,
-    "forks_count": 3894,
-    "pushed_at": "2026-10-05T13:41:33Z",
+    "stargazers_count": 17389,
+    "forks_count": 4114,
+    "pushed_at": "2026-12-30T10:21:26Z",
     "visibility": "public",
     "private": false,
+    "archived": false,
     "license": {
       "spdx_id": "MIT"
     }
@@ -1750,9 +1751,9 @@
     "html_url": "https://github.com/doccano/doccano",
     "description": "Open source annotation tool for machine learning practitioners.",
     "language": "Python",
-    "stargazers_count": 10832,
-    "forks_count": 1817,
-    "pushed_at": "2026-12-08T10:16:26Z",
+    "stargazers_count": 10835,
+    "forks_count": 1818,
+    "pushed_at": "2026-12-30T06:36:55Z",
     "visibility": "public",
     "private": false,
     "archived": false,
@@ -6564,6 +6565,856 @@
     "archived": false,
     "license": {
       "spdx_id": "MIT"
+    }
+  },
+  "unslothai/unsloth": {
+    "full_name": "unslothai/unsloth",
+    "name": "unsloth",
+    "html_url": "https://github.com/unslothai/unsloth",
+    "description": "Run and train LLMs and diffusion models locally. Supports GGUF, MLX, Qwen4, DeepSeek-V4.1, Gemma 4, FLUX and more.",
+    "language": "Python",
+    "stargazers_count": 85897,
+    "forks_count": 8068,
+    "pushed_at": "2026-12-30T16:44:31Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "hiyouga/LlamaFactory": {
+    "full_name": "hiyouga/LlamaFactory",
+    "name": "LlamaFactory",
+    "html_url": "https://github.com/hiyouga/LlamaFactory",
+    "description": "Unified Efficient Fine-Tuning of 100+ LLMs & VLMs (ACL 2024)",
+    "language": "Python",
+    "stargazers_count": 76756,
+    "forks_count": 9516,
+    "pushed_at": "2026-12-30T09:31:08Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "axolotl-ai-cloud/axolotl": {
+    "full_name": "axolotl-ai-cloud/axolotl",
+    "name": "axolotl",
+    "html_url": "https://github.com/axolotl-ai-cloud/axolotl",
+    "description": "Go ahead and axolotl questions",
+    "language": "Python",
+    "stargazers_count": 12835,
+    "forks_count": 1520,
+    "pushed_at": "2026-12-28T15:22:24Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "argilla-io/argilla": {
+    "full_name": "argilla-io/argilla",
+    "name": "argilla",
+    "html_url": "https://github.com/argilla-io/argilla",
+    "description": "Argilla is a collaboration tool for AI engineers and domain experts to build high-quality datasets",
+    "language": "Python",
+    "stargazers_count": 5254,
+    "forks_count": 525,
+    "pushed_at": "2026-12-21T23:38:24Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "argilla-io/distilabel": {
+    "full_name": "argilla-io/distilabel",
+    "name": "distilabel",
+    "html_url": "https://github.com/argilla-io/distilabel",
+    "description": "Distilabel is a framework for synthetic data and AI feedback for engineers who need fast, reliable and scalable pipelines based on verified research papers.",
+    "language": "Python",
+    "stargazers_count": 3507,
+    "forks_count": 277,
+    "pushed_at": "2026-12-21T23:38:31Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "xingyaoww/code-act": {
+    "full_name": "xingyaoww/code-act",
+    "name": "code-act",
+    "html_url": "https://github.com/xingyaoww/code-act",
+    "description": "Official Repo for ICML 2024 paper \"Executable Code Actions Elicit Better LLM Agents\" by Xingyao Wang, Yangyi Chen, Lifan Yuan, Yizhe Zhang, Yunzhu Li, Hao Peng, Heng Ji.",
+    "language": "Python",
+    "stargazers_count": 1728,
+    "forks_count": 145,
+    "pushed_at": "2024-05-23T23:14:59Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "ARahim3/mlx-tune": {
+    "full_name": "ARahim3/mlx-tune",
+    "name": "mlx-tune",
+    "html_url": "https://github.com/ARahim3/mlx-tune",
+    "description": "Fine-tune LLMs on your Mac with Apple Silicon. SFT, DPO, GRPO, Vision, TTS, STT, Embedding, and OCR fine-tuning \u2014 natively on MLX. Unsloth-compatible API.",
+    "language": "Python",
+    "stargazers_count": 1507,
+    "forks_count": 102,
+    "pushed_at": "2026-06-23T12:24:30Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "rohan-paul/LLM-FineTuning-Large-Language-Models": {
+    "full_name": "rohan-paul/LLM-FineTuning-Large-Language-Models",
+    "name": "LLM-FineTuning-Large-Language-Models",
+    "html_url": "https://github.com/rohan-paul/LLM-FineTuning-Large-Language-Models",
+    "description": "LLM (Large Language Model) FineTuning",
+    "language": "Jupyter Notebook",
+    "stargazers_count": 577,
+    "forks_count": 137,
+    "pushed_at": "2025-04-01T21:05:06Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": null
+  },
+  "LLM-Tuning-Safety/LLMs-Finetuning-Safety": {
+    "full_name": "LLM-Tuning-Safety/LLMs-Finetuning-Safety",
+    "name": "LLMs-Finetuning-Safety",
+    "html_url": "https://github.com/LLM-Tuning-Safety/LLMs-Finetuning-Safety",
+    "description": "We jailbreak GPT-3.5 Turbo\u2019s safety guardrails by fine-tuning it on only 10 adversarially designed examples, at a cost of less than $0.20 via OpenAI\u2019s APIs.",
+    "language": "Python",
+    "stargazers_count": 363,
+    "forks_count": 36,
+    "pushed_at": "2024-02-23T21:19:44Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "pdaicode/awesome-LLMs-finetuning": {
+    "full_name": "pdaicode/awesome-LLMs-finetuning",
+    "name": "awesome-LLMs-finetuning",
+    "html_url": "https://github.com/pdaicode/awesome-LLMs-finetuning",
+    "description": "Collection of resources for finetuning Large Language Models (LLMs). ",
+    "language": null,
+    "stargazers_count": 125,
+    "forks_count": 16,
+    "pushed_at": "2025-01-12T21:06:48Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": null
+  },
+  "tanaos/artifex": {
+    "full_name": "tanaos/artifex",
+    "name": "artifex",
+    "html_url": "https://github.com/tanaos/artifex",
+    "description": "Small Language Model Inference, Fine-Tuning and Observability.",
+    "language": "Python",
+    "stargazers_count": 101,
+    "forks_count": 14,
+    "pushed_at": "2026-04-11T19:28:32Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "dipakkr/awesome-ai-engineering": {
+    "full_name": "dipakkr/awesome-ai-engineering",
+    "name": "awesome-ai-engineering",
+    "html_url": "https://github.com/dipakkr/awesome-ai-engineering",
+    "description": "\ud83d\ude80 A curated collection of AI engineering resources, roadmaps, tools, and projects covering LLMs, RAG, AI Agents, MCP, fine-tuning, evaluations, and production AI systems.",
+    "language": null,
+    "stargazers_count": 22804,
+    "forks_count": 4940,
+    "pushed_at": "2026-10-21T16:19:25Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "kvcache-ai/ktransformers": {
+    "full_name": "kvcache-ai/ktransformers",
+    "name": "ktransformers",
+    "html_url": "https://github.com/kvcache-ai/ktransformers",
+    "description": "A Flexible Framework for Experiencing Heterogeneous LLM Inference/Fine-tune Optimizations",
+    "language": "Python",
+    "stargazers_count": 19830,
+    "forks_count": 1639,
+    "pushed_at": "2026-12-30T08:28:30Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "modelscope/ms-swift": {
+    "full_name": "modelscope/ms-swift",
+    "name": "ms-swift",
+    "html_url": "https://github.com/modelscope/ms-swift",
+    "description": "ModelScope's open-source LLM training framework: fine-tune and post-train 1000+ LLMs, multimodal and MoE models with SFT, LoRA, RLHF, GRPO and agentic RL on Megatron, Transformers, vLLM or SGLang \u2014 from a single GPU to multi-node clusters.(AAAI 2025).",
+    "language": "Python",
+    "stargazers_count": 16394,
+    "forks_count": 1920,
+    "pushed_at": "2026-12-30T15:54:29Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "ConardLi/easy-dataset": {
+    "full_name": "ConardLi/easy-dataset",
+    "name": "easy-dataset",
+    "html_url": "https://github.com/ConardLi/easy-dataset",
+    "description": "A powerful tool for creating datasets for LLM fine-tuning \u3001RAG and Eval",
+    "language": "JavaScript",
+    "stargazers_count": 15207,
+    "forks_count": 1561,
+    "pushed_at": "2026-05-01T15:03:32Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "MakazhanAlpamys/Soup": {
+    "full_name": "MakazhanAlpamys/Soup",
+    "name": "Soup",
+    "html_url": "https://github.com/MakazhanAlpamys/Soup",
+    "description": "Fine-tune LLMs from one YAML. Layer streaming trains an 8B model on a 4 GB laptop GPU.",
+    "language": "Python",
+    "stargazers_count": 11469,
+    "forks_count": 1889,
+    "pushed_at": "2026-12-25T21:00:38Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "bigscience-workshop/petals": {
+    "full_name": "bigscience-workshop/petals",
+    "name": "petals",
+    "html_url": "https://github.com/bigscience-workshop/petals",
+    "description": "\ud83c\udf38 Run LLMs at home, BitTorrent-style. Fine-tuning and inference up to 10x faster than offloading",
+    "language": "Python",
+    "stargazers_count": 10777,
+    "forks_count": 660,
+    "pushed_at": "2024-09-07T11:54:28Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "h2oai/h2o-llmstudio": {
+    "full_name": "h2oai/h2o-llmstudio",
+    "name": "h2o-llmstudio",
+    "html_url": "https://github.com/h2oai/h2o-llmstudio",
+    "description": "H2O LLM Studio - a framework and no-code GUI for fine-tuning LLMs. Documentation: https://docs.h2o.ai/h2o-llmstudio/",
+    "language": "Python",
+    "stargazers_count": 5200,
+    "forks_count": 564,
+    "pushed_at": "2026-12-25T22:59:26Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "SylphAI-Inc/LLM-engineer-handbook": {
+    "full_name": "SylphAI-Inc/LLM-engineer-handbook",
+    "name": "LLM-engineer-handbook",
+    "html_url": "https://github.com/SylphAI-Inc/LLM-engineer-handbook",
+    "description": "A curated list of Large Language Model resources, covering model training, serving, fine-tuning, and building LLM applications.",
+    "language": null,
+    "stargazers_count": 5073,
+    "forks_count": 725,
+    "pushed_at": "2025-08-18T22:45:29Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "google/tunix": {
+    "full_name": "google/tunix",
+    "name": "tunix",
+    "html_url": "https://github.com/google/tunix",
+    "description": "A Lightweight LLM Post-Training Library",
+    "language": "Python",
+    "stargazers_count": 2566,
+    "forks_count": 404,
+    "pushed_at": "2026-12-30T03:59:48Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "mst272/LLM-Dojo": {
+    "full_name": "mst272/LLM-Dojo",
+    "name": "LLM-Dojo",
+    "html_url": "https://github.com/mst272/LLM-Dojo",
+    "description": "\u8f7b\u91cf\u7ea7 LLM Post-training \u6846\u67b6\uff0c\u652f\u6301 SFT\u3001RLVR\u3001On-Policy KD\u3001Guide KD \u53ca\u6df7\u5408\u8bad\u7ec3\uff1b\u5b9e\u73b0\u5355\u8f6e/\u591a\u8f6e Guide \u84b8\u998f\u3001\u591a\u6559\u5e08\u84b8\u998f\u3001Reward \u6df7\u5408\u8bad\u7ec3\u4e0e\u81ea\u52a8\u5316\u6570\u636e\u5206\u6d41\ud83d\udc69\u200d\ud83c\udf93\ud83d\udc68\u200d\ud83c\udf93",
+    "language": "Python",
+    "stargazers_count": 938,
+    "forks_count": 86,
+    "pushed_at": "2026-03-08T10:08:19Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": null
+  },
+  "Gen-Verse/ReasonFlux": {
+    "full_name": "Gen-Verse/ReasonFlux",
+    "name": "ReasonFlux",
+    "html_url": "https://github.com/Gen-Verse/ReasonFlux",
+    "description": "[NeurIPS 2025 Spotlight] LLM post-training suite \u2014 featuring ReasonFlux, ReasonFlux-PRM, and ReasonFlux-Coder.",
+    "language": "Python",
+    "stargazers_count": 544,
+    "forks_count": 38,
+    "pushed_at": "2025-09-27T13:30:50Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": null
+  },
+  "vllm-project/vime": {
+    "full_name": "vllm-project/vime",
+    "name": "vime",
+    "html_url": "https://github.com/vllm-project/vime",
+    "description": "An LLM post-training framework with vLLM for RL Scaling",
+    "language": "Python",
+    "stargazers_count": 526,
+    "forks_count": 128,
+    "pushed_at": "2026-12-30T03:40:18Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "psrl-project/psrl": {
+    "full_name": "psrl-project/psrl",
+    "name": "psrl",
+    "html_url": "https://github.com/psrl-project/psrl",
+    "description": "An Efficient Asynchronous RL Framework for LLM Post-training",
+    "language": "Python",
+    "stargazers_count": 168,
+    "forks_count": 10,
+    "pushed_at": "2026-12-29T13:59:35Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "agentic-learning-ai-lab/deleting-weights": {
+    "full_name": "agentic-learning-ai-lab/deleting-weights",
+    "name": "deleting-weights",
+    "html_url": "https://github.com/agentic-learning-ai-lab/deleting-weights",
+    "description": "Public code release for the paper \"The Surprising Effectiveness of Deleting Weights in LLM Post-Training\"",
+    "language": "Python",
+    "stargazers_count": 155,
+    "forks_count": 14,
+    "pushed_at": "2026-11-10T16:19:13Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "aibuildai-inc/aibuildai-llm-posttrain-agent": {
+    "full_name": "aibuildai-inc/aibuildai-llm-posttrain-agent",
+    "name": "aibuildai-llm-posttrain-agent",
+    "html_url": "https://github.com/aibuildai-inc/aibuildai-llm-posttrain-agent",
+    "description": "AIBuildAI LLM-Post-Train Agent: a recursive self-improving (RSI) agent for autonomous LLM post-training",
+    "language": "Python",
+    "stargazers_count": 122,
+    "forks_count": 25,
+    "pushed_at": "2026-11-30T03:50:45Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "dnotitia/dna-factory": {
+    "full_name": "dnotitia/dna-factory",
+    "name": "dna-factory",
+    "html_url": "https://github.com/dnotitia/dna-factory",
+    "description": "Clean, config-driven LLM Post-Training: SFT, DPO, GRPO, OPD, SDFT - one YAML, any topology.",
+    "language": "Python",
+    "stargazers_count": 120,
+    "forks_count": 18,
+    "pushed_at": "2026-12-28T11:25:28Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "zht8506/Easy-LLM-Post-Training": {
+    "full_name": "zht8506/Easy-LLM-Post-Training",
+    "name": "Easy-LLM-Post-Training",
+    "html_url": "https://github.com/zht8506/Easy-LLM-Post-Training",
+    "description": "Implement popular LLM post-training algorithms (SFT, DFT, DPO, GRPO, etc.) in PyTorch with easy code!",
+    "language": "Python",
+    "stargazers_count": 115,
+    "forks_count": 10,
+    "pushed_at": "2026-06-11T08:25:11Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": null
+  },
+  "RLHFlow/Reinforce-Ada": {
+    "full_name": "RLHFlow/Reinforce-Ada",
+    "name": "Reinforce-Ada",
+    "html_url": "https://github.com/RLHFlow/Reinforce-Ada",
+    "description": "[COLM 2026] An adaptive sampling framework for Reinforce-style LLM post training.",
+    "language": "Python",
+    "stargazers_count": 101,
+    "forks_count": 18,
+    "pushed_at": "2025-11-29T14:48:34Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "wasiahmad/Awesome-LLM-Synthetic-Data": {
+    "full_name": "wasiahmad/Awesome-LLM-Synthetic-Data",
+    "name": "Awesome-LLM-Synthetic-Data",
+    "html_url": "https://github.com/wasiahmad/Awesome-LLM-Synthetic-Data",
+    "description": "A reading list on LLM based Synthetic Data Generation \ud83d\udd25",
+    "language": null,
+    "stargazers_count": 1556,
+    "forks_count": 97,
+    "pushed_at": "2025-06-05T19:16:26Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "InternScience/GraphGen": {
+    "full_name": "InternScience/GraphGen",
+    "name": "GraphGen",
+    "html_url": "https://github.com/InternScience/GraphGen",
+    "description": "GraphGen: Enhancing Supervised Fine-Tuning for LLMs with Knowledge-Driven Synthetic Data Generation",
+    "language": "Python",
+    "stargazers_count": 1247,
+    "forks_count": 107,
+    "pushed_at": "2026-12-17T05:01:27Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "magpie-align/magpie": {
+    "full_name": "magpie-align/magpie",
+    "name": "magpie",
+    "html_url": "https://github.com/magpie-align/magpie",
+    "description": "[ICLR 2025] Alignment Data Synthesis from Scratch by Prompting Aligned LLMs with Nothing. Your efficient and high-quality synthetic data generation pipeline!",
+    "language": "Python",
+    "stargazers_count": 908,
+    "forks_count": 71,
+    "pushed_at": "2025-03-17T20:23:26Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "CHATS-lab/verbalized-sampling": {
+    "full_name": "CHATS-lab/verbalized-sampling",
+    "name": "verbalized-sampling",
+    "html_url": "https://github.com/CHATS-lab/verbalized-sampling",
+    "description": "Verbalized Sampling, a training-free prompting strategy to mitigate mode collapse in LLMs by requesting responses with probabilities. Achieves 2-3x diversity improvement while maintaining quality. Model-agnostic framework with CLI/API for creative writing, synthetic data generation, and dialogue simulation.",
+    "language": "Python",
+    "stargazers_count": 833,
+    "forks_count": 83,
+    "pushed_at": "2026-11-08T02:40:18Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "NOASSERTION"
+    }
+  },
+  "stephenleo/llm-structured-output-benchmarks": {
+    "full_name": "stephenleo/llm-structured-output-benchmarks",
+    "name": "llm-structured-output-benchmarks",
+    "html_url": "https://github.com/stephenleo/llm-structured-output-benchmarks",
+    "description": "Benchmark various LLM Structured Output frameworks: Instructor, Mirascope, Langchain, LlamaIndex, Fructose, Marvin, Outlines, etc on tasks like multi-label classification, named entity recognition, synthetic data generation, etc.",
+    "language": "Python",
+    "stargazers_count": 192,
+    "forks_count": 7,
+    "pushed_at": "2024-09-23T02:49:24Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "Red-Hat-AI-Innovation-Team/sdg_hub": {
+    "full_name": "Red-Hat-AI-Innovation-Team/sdg_hub",
+    "name": "sdg_hub",
+    "html_url": "https://github.com/Red-Hat-AI-Innovation-Team/sdg_hub",
+    "description": "Synthetic Data Generation Toolkit for LLMs",
+    "language": "Python",
+    "stargazers_count": 178,
+    "forks_count": 64,
+    "pushed_at": "2026-12-09T17:16:28Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "syda-ai/syda": {
+    "full_name": "syda-ai/syda",
+    "name": "syda",
+    "html_url": "https://github.com/syda-ai/syda",
+    "description": "AI-powered synthetic data generation \u2014 structured tables, unstructured documents, multi-provider LLM support, referential integrity, and code-gen mode for millions of rows",
+    "language": "Python",
+    "stargazers_count": 149,
+    "forks_count": 52,
+    "pushed_at": "2026-12-30T16:12:34Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "midrender/pluto": {
+    "full_name": "midrender/pluto",
+    "name": "pluto",
+    "html_url": "https://github.com/midrender/pluto",
+    "description": "Synthetic Data for LLM Fine-Tuning",
+    "language": "Python",
+    "stargazers_count": 125,
+    "forks_count": 9,
+    "pushed_at": "2023-12-05T16:34:11Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "cleanlab/cleanlab": {
+    "full_name": "cleanlab/cleanlab",
+    "name": "cleanlab",
+    "html_url": "https://github.com/cleanlab/cleanlab",
+    "description": "Cleanlab's open-source library is the standard data-centric AI package for data quality and machine learning with messy, real-world data and labels.",
+    "language": "Python",
+    "stargazers_count": 11802,
+    "forks_count": 960,
+    "pushed_at": "2026-01-13T17:39:04Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "HumanSignal/awesome-data-labeling": {
+    "full_name": "HumanSignal/awesome-data-labeling",
+    "name": "awesome-data-labeling",
+    "html_url": "https://github.com/HumanSignal/awesome-data-labeling",
+    "description": "A curated list of awesome data labeling tools",
+    "language": null,
+    "stargazers_count": 4461,
+    "forks_count": 471,
+    "pushed_at": "2024-06-17T06:18:41Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": null
+  },
+  "code-kern-ai/refinery": {
+    "full_name": "code-kern-ai/refinery",
+    "name": "refinery",
+    "html_url": "https://github.com/code-kern-ai/refinery",
+    "description": "The data scientist's open-source choice to scale, assess and maintain natural language data. Treat training data like a software artifact.",
+    "language": "Python",
+    "stargazers_count": 1472,
+    "forks_count": 74,
+    "pushed_at": "2024-12-09T12:46:40Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "HuangZC0419/Label-fast": {
+    "full_name": "HuangZC0419/Label-fast",
+    "name": "Label-fast",
+    "html_url": "https://github.com/HuangZC0419/Label-fast",
+    "description": "\u6570\u636e\u6807\u6ce8\u4e0e\u5206\u7c7b\u5de5\u5177 Label-Fast\uff1a\u79bb\u7ebf\u591a\u6a21\u6001\u6807\u6ce8\u5e73\u53f0\uff0cPDF \u6df7\u5408\u6807\u6ce8\u53ef\u5bfc\u51fa\u539f\u7248\u5f0f\u6807\u6ce8 PDF\uff08\u9010\u884c\u9ad8\u4eae + \u56fe/\u8868/\u516c\u5f0f\u6846\uff09\uff0c\u8986\u76d6\u6587\u672c NER/RE\u3001\u56fe\u50cf\u6846\u9009\u3001VQA\u3001\u56fd\u6807\u5206\u7c7b\u4e0e RoBERTa-CRF \u8bad\u7ec3\u3002Offline multimodal annotation toolkit with annotated-PDF export.",
+    "language": "Python",
+    "stargazers_count": 827,
+    "forks_count": 9,
+    "pushed_at": "2026-12-25T09:39:49Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "chaw1/datakeel": {
+    "full_name": "chaw1/datakeel",
+    "name": "datakeel",
+    "html_url": "https://github.com/chaw1/datakeel",
+    "description": "Local-first workbench for auditable AI datasets, traceable business metrics, and human-approved MCP agents.",
+    "language": "Python",
+    "stargazers_count": 758,
+    "forks_count": 54,
+    "pushed_at": "2026-12-13T05:31:40Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "expectedparrot/edsl": {
+    "full_name": "expectedparrot/edsl",
+    "name": "edsl",
+    "html_url": "https://github.com/expectedparrot/edsl",
+    "description": "Design, conduct and analyze results of AI-powered surveys and experiments. Simulate social science and market research with large numbers of AI agents and LLMs.",
+    "language": "Python",
+    "stargazers_count": 528,
+    "forks_count": 105,
+    "pushed_at": "2026-12-30T12:39:27Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "davidjurgens/potato": {
+    "full_name": "davidjurgens/potato",
+    "name": "potato",
+    "html_url": "https://github.com/davidjurgens/potato",
+    "description": "potato: the portable annotation tool",
+    "language": "Python",
+    "stargazers_count": 464,
+    "forks_count": 87,
+    "pushed_at": "2026-12-30T01:35:13Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "GPL-3.0"
+    }
+  },
+  "shoumikchow/bbox-visualizer": {
+    "full_name": "shoumikchow/bbox-visualizer",
+    "name": "bbox-visualizer",
+    "html_url": "https://github.com/shoumikchow/bbox-visualizer",
+    "description": "Make drawing and labeling bounding boxes a piece of cake",
+    "language": "Python",
+    "stargazers_count": 410,
+    "forks_count": 36,
+    "pushed_at": "2026-07-17T19:55:10Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "opendatalab/labelU": {
+    "full_name": "opendatalab/labelU",
+    "name": "labelU",
+    "html_url": "https://github.com/opendatalab/labelU",
+    "description": "Open-source multimodal data annotation platform with AI auto-annotation support.",
+    "language": "Python",
+    "stargazers_count": 1729,
+    "forks_count": 193,
+    "pushed_at": "2026-12-29T03:01:39Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "PaddlePaddle/PaddleVideo": {
+    "full_name": "PaddlePaddle/PaddleVideo",
+    "name": "PaddleVideo",
+    "html_url": "https://github.com/PaddlePaddle/PaddleVideo",
+    "description": "Awesome video understanding toolkits based on PaddlePaddle. It supports video data annotation tools, lightweight RGB and skeleton based action recognition model, practical applications for video tagging and sport action detection.",
+    "language": "Python",
+    "stargazers_count": 1709,
+    "forks_count": 382,
+    "pushed_at": "2025-02-12T06:53:52Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "opendatalab/LabelLLM": {
+    "full_name": "opendatalab/LabelLLM",
+    "name": "LabelLLM",
+    "html_url": "https://github.com/opendatalab/LabelLLM",
+    "description": "The Open-Source Data Annotation Platform",
+    "language": "TypeScript",
+    "stargazers_count": 1301,
+    "forks_count": 135,
+    "pushed_at": "2026-07-02T04:54:17Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "zenml-io/awesome-open-data-annotation": {
+    "full_name": "zenml-io/awesome-open-data-annotation",
+    "name": "awesome-open-data-annotation",
+    "html_url": "https://github.com/zenml-io/awesome-open-data-annotation",
+    "description": "Open Source Data Annotation & Labeling Tools",
+    "language": null,
+    "stargazers_count": 737,
+    "forks_count": 68,
+    "pushed_at": "2026-12-19T11:27:53Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "scalabel/scalabel": {
+    "full_name": "scalabel/scalabel",
+    "name": "scalabel",
+    "html_url": "https://github.com/scalabel/scalabel",
+    "description": "Scalabel: A versatile web-based visual data annotation tool",
+    "language": "TypeScript",
+    "stargazers_count": 676,
+    "forks_count": 130,
+    "pushed_at": "2025-04-17T07:52:51Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "DataTurks/DataTurks": {
+    "full_name": "DataTurks/DataTurks",
+    "name": "DataTurks",
+    "html_url": "https://github.com/DataTurks/DataTurks",
+    "description": "ML data annotations made super easy for teams. Just upload data, add your team and build training/evaluation dataset in hours.",
+    "language": "JavaScript",
+    "stargazers_count": 269,
+    "forks_count": 119,
+    "pushed_at": "2021-11-28T15:23:22Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
+    }
+  },
+  "SupritYoung/RLHF-Label-Tool": {
+    "full_name": "SupritYoung/RLHF-Label-Tool",
+    "name": "RLHF-Label-Tool",
+    "html_url": "https://github.com/SupritYoung/RLHF-Label-Tool",
+    "description": "\u7528\u4e8e\u5927\u6a21\u578b RLHF \u8fdb\u884c\u4eba\u5de5\u6570\u636e\u6807\u6ce8\u6392\u5e8f\u7684\u5de5\u5177\u3002A tool for manual response data annotation sorting in RLHF stage.",
+    "language": "Python",
+    "stargazers_count": 254,
+    "forks_count": 21,
+    "pushed_at": "2023-08-01T11:18:42Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": null
+  },
+  "doccano/awesome-annotation-tools": {
+    "full_name": "doccano/awesome-annotation-tools",
+    "name": "awesome-annotation-tools",
+    "html_url": "https://github.com/doccano/awesome-annotation-tools",
+    "description": "A curated list of awesome data annotation tools",
+    "language": null,
+    "stargazers_count": 225,
+    "forks_count": 19,
+    "pushed_at": "2022-10-07T06:02:26Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "MIT"
+    }
+  },
+  "opendatalab/labelU-Kit": {
+    "full_name": "opendatalab/labelU-Kit",
+    "name": "labelU-Kit",
+    "html_url": "https://github.com/opendatalab/labelU-Kit",
+    "description": "Data annotation component library --provided as NPM packages",
+    "language": "TypeScript",
+    "stargazers_count": 169,
+    "forks_count": 50,
+    "pushed_at": "2026-12-21T07:32:50Z",
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "license": {
+      "spdx_id": "Apache-2.0"
     }
   }
 }

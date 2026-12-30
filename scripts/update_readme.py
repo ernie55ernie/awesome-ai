@@ -93,6 +93,16 @@ CATEGORIES: dict[str, list[str]] = {
         '"retrieval-augmented generation" in:description stars:>500 fork:false archived:false',
         'topic:vector-database stars:>500 fork:false archived:false',
     ],
+    "LLM Fine-Tuning & Post-Training": [
+        'topic:llm-finetuning stars:>100 fork:false archived:false',
+        '"fine-tuning" "llm" in:description stars:>100 fork:false archived:false',
+        '"llm post-training" in:description stars:>100 fork:false archived:false',
+    ],
+    "Synthetic Data & Annotation": [
+        '"synthetic data" "llm" in:description stars:>100 fork:false archived:false',
+        'topic:data-labeling stars:>100 fork:false archived:false',
+        '"data annotation" in:description stars:>100 fork:false archived:false',
+    ],
     "LLM Evaluation": [
         'topic:llm-evaluation stars:>100 fork:false archived:false',
         '"llm evaluation" in:description stars:>100 fork:false archived:false',
@@ -152,6 +162,8 @@ COMPARISON_TITLES = {
     "Large Language Models (LLMs)": "Inference runtimes",
     "AI Agents & Frameworks": "Agent frameworks",
     "RAG & Vector Systems": "Vector databases",
+    "LLM Fine-Tuning & Post-Training": "Fine-tuning frameworks",
+    "Synthetic Data & Annotation": "Synthetic data and annotation tools",
     "LLM Evaluation": "Evaluation tools",
     "LLM Observability": "Tracing and monitoring",
     "LLM Guardrails & Safety Testing": "Guardrails and safety tests",
@@ -317,6 +329,77 @@ AGENT_REFERENCE = re.compile(
     rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )
 
+# Split introductions to a new capability here. Check verbs against the
+# actual match below, since "labels" can also be part of a dataset's contents.
+TRAINING_SEPARATOR = r"(?:,\s*|\b(?:and|but|as well(?: as)?) )"
+TRAINING_CLAUSE = re.compile(
+    rf"[.!?;\n]+\s*|{TRAINING_SEPARATOR}(?:also )?"
+    r"(?=(?:provides?|includes?|offers?|supports?|(?:the )?(?:ability|option) to)\b)", re.I
+)
+TRAINING_ACTION_START = re.compile(
+    r"(?:fine[- ]?tune|post[- ]?train|train|generate|annotate|label|review|rank|rate)(?P<finite>s)?\b", re.I
+)
+TRAINING_ACTION_LINK = re.compile(rf"{TRAINING_SEPARATOR}(?:also |(?P<then>then ))?$", re.I)
+STUDY_NOUN = r"(?:surveys?|benchmarks?|comparisons?)"
+DATASET_NOUN = r"(?:data[- ]?sets?|corpus|corpora)"
+DATASET_OBJECT = rf"(?:a |the |your )?{DATASET_NOUN}"
+TRAINING_INPUT = re.compile(rf"\b(?:load|import|read|process|use)s? {DATASET_OBJECT}\b", re.I)
+# An earlier action can supply inputs or measurements for a later one.
+TRAINING_PRIOR_STEP = re.compile(
+    rf"\b(?:(?:download|explore)s? {DATASET_OBJECT} (?:of|for)|"
+    r"(?:run|execute|use)s? (?:a |the )?benchmarks?)\b", re.I
+)
+# Keep purposes across lists, as in "a benchmark to train, test and fine-tune LLMs".
+TRAINING_REFERENCE = re.compile(
+    rf"\b(?:{DATASET_NOUN} (?:(?:used|designed) )?(?:to|for|of)|"
+    rf"{STUDY_NOUN} to|"
+    r"(?:lists?|collections?) of)\b", re.I
+)
+TRAINING_STUDY_PREFIX = re.compile(
+    rf"\b(?:{STUDY_NOUN}|(?:survey|benchmark)ing|compar(?:es?|ing))\b(?! (?:and|or|but) )", re.I
+)
+# A study title can follow the subject, as in "Annotation tools for NLP: a survey".
+# After a comma, distinguish titles from actions like "run benchmarks".
+TRAINING_STUDY_SUFFIX = re.compile(
+    rf"(?:^\s+|[:(–—-]\s*(?:(?:an?|the) )?(?:[\w-]+ ){{0,2}}){STUDY_NOUN}\b|"
+    r",\s*(?:(?:an?|the) (?:[\w-]+ ){0,2}|(?:empirical|systematic|comparative) )?"
+    rf"{STUDY_NOUN}\b(?!,| (?:and|or|but) )", re.I
+)
+LANGUAGE_MODEL = r"(?:llms?|(?:large |small )?language models?)"
+TRAINING_TARGET = rf"(?:(?:an?|any|your|\d+\+?) )?(?:open(?:-source)? )?(?:agentic )?{LANGUAGE_MODEL}"
+TRAINING_VERB = r"(?:fine[- ]?tune|post[- ]?train)s?"
+# Allow a method abbreviation and adjacent verbs sharing a target, but do
+# not skip the first object in "fine-tune images and deploy LLMs".
+TRAINING_ACTION = (
+    rf"{TRAINING_VERB}(?: \([\w/+-]{{1,24}}\))?"
+    rf"(?:(?:, |,? (?:and|or) )(?:{TRAINING_VERB}|"
+    r"(?:benchmark|build|compare|deploy|evaluate|run|serve|test)s?)){0,2} "
+    # A list of model names can end in "or any ... LLM".
+    r"(?:(?:(?-i:[A-Z][\w-]*), ){1,3}(?:and|or) )?"
+    rf"{TRAINING_TARGET}"
+)
+ADAPTER_TRAINING = (
+    r"train(?:s|ing)? (?:(?:an?|the|your) )?(?:(?:q?lora|low[- ]rank) )?adapters? "
+    rf"(?:for|on) {TRAINING_TARGET}"
+)
+TRAINING_TASK = r"(?:fine[- ]?tuning|post[- ]?training)"
+MODEL_TRAINING = (
+    rf"(?:{LANGUAGE_MODEL}[- ]{TRAINING_TASK}|{TRAINING_TASK} (?:of |for )?{TRAINING_TARGET})"
+)
+TOOL_NOUN = r"(?:(?:framework|tool(?:kit)?|platform|pipeline|studio|gui|suite)s?|librar(?:y|ies))"
+SYNTHETIC_DATA = r"synthetic (?:training |instruction )?(?:data(?:sets?)?|examples?)"
+EXAMPLE_GENERATION = (
+    r"generat(?:es?|ing) (?:(?:high[- ]quality|realistic|diverse|domain[- ]specific) ){0,2}"
+    rf"(?:{SYNTHETIC_DATA}|training examples)"
+)
+REPLY_ANNOTATION = (
+    r"(?:review(?:s|ing)?|rank(?:s|ing)?|rat(?:es?|ing)|label(?:s|l?ing)?) "
+    rf"(?:model|{LANGUAGE_MODEL}) (?:replies|responses|outputs|answers) "
+    r"(?:to (?:create|build) preference pairs )?for (?:llm |model )?training"
+)
+DATA_LABELING = r"(?:data labell?ing(?: and annotation)?|(?:data|multimodal) annotation)"
+ML_CONTEXT = r"(?:machine learning|ml|nlp|computer vision|model training)"
+
 # Keep generic benchmarks, infrastructure monitoring and unrelated safety tools
 # out of the LLM categories. Require a task tied to a model or AI application.
 LLM_TARGET = (
@@ -366,6 +449,28 @@ CATEGORY_SIGNALS = {
         r"(?:agentic|knowledge|vectorless|(?:reasoning|graph)[- ]based) rag|"
         r"(?:graph[- ]?)?rag (?:engine|framework|pipeline|server|system)s?|"
         r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
+    ),
+    "LLM Fine-Tuning & Post-Training": re.compile(
+        rf"\b(?:{TRAINING_ACTION}|{ADAPTER_TRAINING}|"
+        rf"{LANGUAGE_MODEL} inference\s*(?:/|and)\s*fine[- ]?tun(?:e|ing) optimi[sz]ations?|"
+        rf"{LANGUAGE_MODEL}[- ]{TRAINING_TASK} {TOOL_NOUN}|"
+        rf"{TRAINING_TASK} {TOOL_NOUN} for {TRAINING_TARGET}|"
+        rf"(?:{TOOL_NOUN} for |supports? ){MODEL_TRAINING}|"
+        rf"^{MODEL_TRAINING}(?=\.?$| (?:with|using|via|on) ))\b"
+        r"(?! (?:quanti[sz]ation|datasets?|benchmarks?)\b)", re.I
+    ),
+    "Synthetic Data & Annotation": re.compile(
+        # Require generation or labeling capability. A fixed synthetic dataset
+        # or a survey that mentions data generation alone is insufficient.
+        rf"\b(?:{EXAMPLE_GENERATION}|{REPLY_ANNOTATION}|{SYNTHETIC_DATA} generators?|"
+        rf"{SYNTHETIC_DATA} generation {TOOL_NOUN}|"
+        rf"(?:^|{TOOL_NOUN} for |(?:powered|based|driven) ){SYNTHETIC_DATA} generation"
+        r"(?=\.?$| [—-]| (?:for|with|using|via) )|"
+        rf"{DATA_LABELING} (?:component )?{TOOL_NOUN}|{TOOL_NOUN} for {DATA_LABELING}|"
+        rf"annotation {TOOL_NOUN} for {ML_CONTEXT}|"
+        # "Multi-label dataset" describes a corpus. "Label datasets" is an action.
+        r"(?:annotat(?:es?|ing)|(?<!-)(?<!multi )(?<!single )(?:(?:auto|pre|re)-)?label(?:s|l?ing)?) "
+        rf"(?:training (?:data|examples?)|datasets?|data for {ML_CONTEXT}))\b", re.I
     ),
     "LLM Evaluation": re.compile(
         rf"\b(?:{LLM_TARGET}[- ](?:evals?|evaluations?|benchmarks?|testing)|"
@@ -877,8 +982,43 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
     )
 
 
+def is_training_capability(match: re.Match[str]) -> bool:
+    """Distinguish a tool's own action from a dataset purpose or study subject."""
+    clause = match.string
+    if TRAINING_STUDY_SUFFIX.search(clause[match.end():]):
+        return False
+
+    # Only inspect the prefix. A dataset can be the object in "Label datasets".
+    prefix = TRAINING_INPUT.sub("", clause[:match.start()])
+    action = TRAINING_ACTION_START.match(match[0])
+    if action and (link := TRAINING_ACTION_LINK.search(prefix)):
+        if action["finite"]:
+            return True
+        # "to train and fine-tune" shares a purpose. "Run benchmarks to
+        # compare models, then fine-tune" starts a separate step.
+        step = TRAINING_PRIOR_STEP.search(prefix)
+        if step and (link["then"] or not re.search(r"\bto\b", prefix[step.end():], re.I)):
+            prefix = prefix[:step.start()]
+
+    if TRAINING_REFERENCE.search(prefix):
+        return False
+    # A verb starts its own action in "Benchmark, fine-tune and deploy LLMs".
+    # Nouns can remain in a list of tools under comparison across commas.
+    if action:
+        prefix = prefix.rpartition(",")[2]
+    return not TRAINING_STUDY_PREFIX.search(prefix)
+
+
 def matches_category(category: str, description: str) -> bool:
     signal = CATEGORY_SIGNALS.get(category)
+    if signal is None:
+        return True
+    if category in {"LLM Fine-Tuning & Post-Training", "Synthetic Data & Annotation"}:
+        return any(
+            is_training_capability(match)
+            for clause in TRAINING_CLAUSE.split(description)
+            for match in signal.finditer(clause)
+        )
     if category == "LLM Guardrails & Safety Testing":
         # Mask only the removal phrase. Keep explicit detection or prevention
         # and any independent safety capability elsewhere in the description.
@@ -901,7 +1041,7 @@ def matches_category(category: str, description: str) -> bool:
         # Remove entire target lists. For a single reference, keep the prefix
         # because it may describe a separate capability.
         description = AGENT_REFERENCE.sub(r"\g<prefix> ", description)
-    return signal is None or bool(signal.search(description))
+    return bool(signal.search(description))
 
 
 def rank_category(
@@ -1136,10 +1276,11 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
         "",
         "Choose a goal and try the suggested experiment. When comparing tools for the same task, "
         "keep the inputs and expected results fixed. Search the [catalog](#contents) "
-        "for tags such as `Local`, `RAG`, `Tracing` or `Guardrails`.",
+        "for tags such as `Local`, `RAG`, `LoRA`, `Synthetic data`, `Tracing` or `Guardrails`.",
         "",
-        "For the return examples, use a fictional 30-day return policy and two mock orders. "
-        "Expect approval on day 14 and a refusal on day 45. Some scoring metrics require a judge model.",
+        "Use a fictional 30-day return policy. Reserve two mock orders for evaluation before "
+        "generating training examples. Expect approval on day 14 and a refusal on day 45. "
+        "Some scoring metrics require a judge model.",
         "",
         *tables,
         "### How the pieces fit together",
@@ -1147,6 +1288,10 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
         "A customer asks, “Can I return this order?” The agent retrieves the policy from a "
         "vector database and checks access before calling a Model Context Protocol (MCP) tool. "
         "Record timings for each step and redact personal data before exporting traces.",
+        "",
+        "For training, generate requests for other order ages. Check replies against the policy "
+        "and remove near-duplicates of the reserved cases. Give the base and tuned models the same "
+        "policy and held-out orders. These two cases are a smoke test.",
         "",
         "```mermaid",
         "flowchart TD",
@@ -1161,6 +1306,13 @@ def tool_comparisons(categories: dict[str, list[dict[str, Any]]]) -> list[str]:
         "    R -.-> O[Review redacted traces]",
         "    H -.-> O",
         "    O --> E[Replay failures as regression tests]",
+        "    P[Fictional return policy] --> S[Generate synthetic training examples]",
+        "    S --> L[Review labels and remove duplicates]",
+        "    L --> F[Fine-tune on reviewed examples]",
+        "    P --> U[Separate held-out orders]",
+        "    U --> B[Compare base and tuned models]",
+        "    F --> B",
+        "    E --> B",
         "```",
         "",
     ]

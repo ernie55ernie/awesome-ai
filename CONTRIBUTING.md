@@ -26,11 +26,16 @@ Pick the task a reader would try first, even if a project supports several.
 
 | Task | Category |
 | --- | --- |
+| Train an adapter or use preference pairs to fine-tune a language model | [LLM Fine-Tuning & Post-Training](README.md#llm-fine-tuning--post-training) |
+| Generate training examples, label data or review model replies for training | [Synthetic Data & Annotation](README.md#synthetic-data--annotation) |
+| Download an existing corpus or benchmark dataset | [Datasets & Training Data](README.md#datasets--training-data) |
 | Score answers against references or compare prompt versions on the same cases | [LLM Evaluation](README.md#llm-evaluation) |
 | Trace a request, diagnose latency or track response metrics over time | [LLM Observability](README.md#llm-observability) |
 | Enforce a rule on input, output or tool use, or test a model’s safeguards before release | [LLM Guardrails & Safety Testing](README.md#llm-guardrails--safety-testing) |
 
-Use synthetic examples such as mock orders and a fictional return policy. Keep personal data and live customer traces out of submissions. State whether a safety check runs during a request or in a separate test.
+Keep personal data and live customer traces out of submissions. For a training experiment, reserve evaluation cases before generating examples. Check the labels and remove near-duplicates of the reserved cases. For example, with a fictional 30-day return policy, compare the base and tuned models on the same two held-out orders.
+
+For a safety check, state whether it runs during a request or in a separate test.
 
 ## Correct a listing or propose a reviewed entry
 

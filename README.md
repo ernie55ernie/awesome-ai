@@ -8,11 +8,11 @@ Find AI tools, frameworks and datasets [by task](#contents). The catalog updates
 
 ## Compare tools
 
-[Inference runtimes](#inference-runtimes) · [Agent frameworks](#agent-frameworks) · [Vector databases](#vector-databases) · [Evaluation tools](#evaluation-tools) · [Tracing and monitoring](#tracing-and-monitoring) · [Guardrails and safety tests](#guardrails-and-safety-tests)
+[Inference runtimes](#inference-runtimes) · [Agent frameworks](#agent-frameworks) · [Vector databases](#vector-databases) · [Fine-tuning frameworks](#fine-tuning-frameworks) · [Synthetic data and annotation tools](#synthetic-data-and-annotation-tools) · [Evaluation tools](#evaluation-tools) · [Tracing and monitoring](#tracing-and-monitoring) · [Guardrails and safety tests](#guardrails-and-safety-tests)
 
-Choose a goal and try the suggested experiment. When comparing tools for the same task, keep the inputs and expected results fixed. Search the [catalog](#contents) for tags such as `Local`, `RAG`, `Tracing` or `Guardrails`.
+Choose a goal and try the suggested experiment. When comparing tools for the same task, keep the inputs and expected results fixed. Search the [catalog](#contents) for tags such as `Local`, `RAG`, `LoRA`, `Synthetic data`, `Tracing` or `Guardrails`.
 
-For the return examples, use a fictional 30-day return policy and two mock orders. Expect approval on day 14 and a refusal on day 45. Some scoring metrics require a judge model.
+Use a fictional 30-day return policy. Reserve two mock orders for evaluation before generating training examples. Expect approval on day 14 and a refusal on day 45. Some scoring metrics require a judge model.
 
 ### Inference runtimes
 
@@ -37,6 +37,23 @@ For the return examples, use a fictional 30-day return policy and two mock order
 | --- | --- | --- |
 | Combine similarity search with metadata filters | [Qdrant](https://github.com/qdrant/qdrant) | Tag passages by language and year. Run the same search with and without filters. |
 | Prototype document search in a local process | [Chroma](https://github.com/chroma-core/chroma) | Add two documents and query by text using the default embedding function. |
+
+### Fine-tuning frameworks
+
+| Goal | Start with | First experiment |
+| --- | --- | --- |
+| Fit adapter training within a GPU memory budget | [Unsloth](https://github.com/unslothai/unsloth) | Train LoRA adapters in two fresh sessions with 4-bit loading on and off. Keep batch size fixed and compare peak reserved GPU memory. |
+| Run supervised fine-tuning from a web interface | [LLaMA-Factory](https://github.com/hiyouga/LlamaFactory) | Register the reviewed return examples, select them in LLaMA Board and run a short supervised LoRA job. |
+| Teach a model which of two replies to prefer | [TRL](https://github.com/huggingface/trl) | Pair a correct return decision with an incorrect one for each training prompt. Run DPOTrainer and compare held-out decisions. |
+| Repeat a training run with one setting changed | [Axolotl](https://github.com/axolotl-ai-cloud/axolotl) | Use one YAML file to preprocess mock returns and train a LoRA adapter. Change only the learning rate and compare validation loss. |
+
+### Synthetic data and annotation tools
+
+| Goal | Start with | First experiment |
+| --- | --- | --- |
+| Mark the parts of a request that identify an order | [Label Studio](https://github.com/HumanSignal/label-studio) | Label order IDs and dates in ten fictional return requests. Export the text and labeled spans as JSON. |
+| Review generated replies before training | [Argilla](https://github.com/argilla-io/argilla) | In a restricted workspace, label each reply good or bad against the policy. Keep correct replies as supervised examples. |
+| Build a synthetic dataset of questions and answers | [Distilabel](https://github.com/argilla-io/distilabel) | Generate replies to ten fictional return requests under the 30-day policy. Send the question and reply pairs to Argilla. |
 
 ### Evaluation tools
 
@@ -67,6 +84,8 @@ For the return examples, use a fictional 30-day return policy and two mock order
 
 A customer asks, “Can I return this order?” The agent retrieves the policy from a vector database and checks access before calling a Model Context Protocol (MCP) tool. Record timings for each step and redact personal data before exporting traces.
 
+For training, generate requests for other order ages. Check replies against the policy and remove near-duplicates of the reserved cases. Give the base and tuned models the same policy and held-out orders. These two cases are a smoke test.
+
 ```mermaid
 flowchart TD
     Q[Customer question] --> V[Agent retrieves return policy]
@@ -80,6 +99,13 @@ flowchart TD
     R -.-> O[Review redacted traces]
     H -.-> O
     O --> E[Replay failures as regression tests]
+    P[Fictional return policy] --> S[Generate synthetic training examples]
+    S --> L[Review labels and remove duplicates]
+    L --> F[Fine-tune on reviewed examples]
+    P --> U[Separate held-out orders]
+    U --> B[Compare base and tuned models]
+    F --> B
+    E --> B
 ```
 
 ## Weekly discovery
@@ -100,18 +126,18 @@ Each preview highlights up to 5 projects, with at most 2 per category when possi
 
 ### New to the list
 
-Showing 5 of 51 new or returning projects since 2026-12-23, starting with the fewest stars.
+Showing 5 of 70 new or returning projects since 2026-12-23, starting with the fewest stars.
 
 | Project | Category | What it does | Stars |
 | --- | --- | --- | ---: |
+| [Red-Hat-AI-Innovation-Team/sdg_hub](https://github.com/Red-Hat-AI-Innovation-Team/sdg_hub) | [Synthetic Data & Annotation](#synthetic-data--annotation) | Synthetic Data Generation Toolkit for LLMs | 178 |
 | [comet-ml/opik-mcp](https://github.com/comet-ml/opik-mcp) | [LLM Observability](#llm-observability) | Model Context Protocol (MCP) server for Opik, the open-source LLM observability and evaluation platform, built by Comet. Read traces, log scores, and… | 227 |
 | [booydar/babilong](https://github.com/booydar/babilong) | [LLM Evaluation](#llm-evaluation) | BABILong is a benchmark for LLM evaluation using the needle-in-a-haystack approach. | 260 |
 | [OpenBMB/UltraEval-Audio](https://github.com/OpenBMB/UltraEval-Audio) | [LLM Evaluation](#llm-evaluation) | Your faithful, impartial partner for audio evaluation — know yourself, know your rivals. 真实评测，知己知彼。A unified benchmark framework for ASR/TTS/Audio… | 337 |
-| [sherwinvishesh/SurrogateShield](https://github.com/sherwinvishesh/SurrogateShield) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | A privacy-first guardrail for LLMs and RAG pipelines. SurrogateShield detects, redacts, and reconstructs sensitive PII data on the fly while… | 1,030 |
-| [Arize-ai/openinference](https://github.com/Arize-ai/openinference) | [LLM Observability](#llm-observability) | Instrument model, retriever and tool calls with shared OpenTelemetry conventions and export spans to a trace viewer. | 1,386 |
+| [HuangZC0419/Label-fast](https://github.com/HuangZC0419/Label-fast) | [Synthetic Data & Annotation](#synthetic-data--annotation) | 数据标注与分类工具 Label-Fast：离线多模态标注平台，PDF 混合标注可导出原版式标注 PDF（逐行高亮 + 图/表/公式框），覆盖文本 NER/RE、图像框选、VQA、国标分类与 RoBERTa-CRF 训练。Offline multimodal annotation toolkit… | 827 |
 
 <details>
-<summary>Browse all 51 new or returning projects by category</summary>
+<summary>Browse all 70 new or returning projects by category</summary>
 
 | Project | Category | What it does | Stars |
 | --- | --- | --- | ---: |
@@ -133,6 +159,15 @@ Showing 5 of 51 new or returning projects since 2026-12-23, starting with the fe
 | [confident-ai/deepeval](https://github.com/confident-ai/deepeval) | [LLM Evaluation](#llm-evaluation) | Add model-based checks for answer relevance and other response qualities to Python test suites. | 20,553 |
 | [comet-ml/opik](https://github.com/comet-ml/opik) | [LLM Evaluation](#llm-evaluation) | Debug, evaluate, and monitor your LLM applications, RAG systems, and agentic workflows with comprehensive tracing, automated evaluations, and… | 23,745 |
 | [promptfoo/promptfoo](https://github.com/promptfoo/promptfoo) | [LLM Evaluation](#llm-evaluation) | Run the same test cases against different prompts or models and check the outputs with assertions in CI. | 29,042 |
+| [google/tunix](https://github.com/google/tunix) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | A Lightweight LLM Post-Training Library | 2,566 |
+| [h2oai/h2o-llmstudio](https://github.com/h2oai/h2o-llmstudio) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | H2O LLM Studio - a framework and no-code GUI for fine-tuning LLMs. Documentation: https://docs.h2o.ai/h2o-llmstudio/ | 5,200 |
+| [oumi-ai/oumi](https://github.com/oumi-ai/oumi) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | Easily fine-tune (SFT/RL), evaluate, and deploy Qwen, Gemma, or any open agentic LLM/VLM! | 9,456 |
+| [MakazhanAlpamys/Soup](https://github.com/MakazhanAlpamys/Soup) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | Fine-tune LLMs from one YAML. Layer streaming trains an 8B model on a 4 GB laptop GPU. | 11,469 |
+| [axolotl-ai-cloud/axolotl](https://github.com/axolotl-ai-cloud/axolotl) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | Configure the model, dataset and adapter settings for language model fine-tuning in a reusable YAML file. | 12,835 |
+| [modelscope/ms-swift](https://github.com/modelscope/ms-swift) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | ModelScope's open-source LLM training framework: fine-tune and post-train 1000+ LLMs, multimodal and MoE models with SFT, LoRA, RLHF, GRPO and… | 16,394 |
+| [kvcache-ai/ktransformers](https://github.com/kvcache-ai/ktransformers) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | A Flexible Framework for Experiencing Heterogeneous LLM Inference/Fine-tune Optimizations | 19,830 |
+| [hiyouga/LlamaFactory](https://github.com/hiyouga/LlamaFactory) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | Select a model, dataset and training method in a web interface to fine-tune a language model. | 76,756 |
+| [unslothai/unsloth](https://github.com/unslothai/unsloth) | [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training) | Fine-tune a language model on a GPU with low-rank adapters and optional 4-bit model loading. | 85,897 |
 | [sherwinvishesh/SurrogateShield](https://github.com/sherwinvishesh/SurrogateShield) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | A privacy-first guardrail for LLMs and RAG pipelines. SurrogateShield detects, redacts, and reconstructs sensitive PII data on the fly while… | 1,030 |
 | [gabotechs/dep-tree](https://github.com/gabotechs/dep-tree) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | Formal architecture specs, deterministic CI & LLM-agent guardrails, and 3D dependency graphs for TypeScript/JS, Python, Rust, and Go. | 1,729 |
 | [msoedov/agentic_security](https://github.com/msoedov/agentic_security) | [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing) | Agentic LLM Vulnerability Scanner / AI red teaming harness 🧪 | 2,106 |
@@ -150,6 +185,7 @@ Showing 5 of 51 new or returning projects since 2026-12-23, starting with the fe
 | [langfuse/langfuse](https://github.com/langfuse/langfuse) | [LLM Observability](#llm-observability) | Trace model calls, retrieval and tools in one request to inspect latency, token use and costs. | 39,229 |
 | [AI4Finance-Foundation/FinGPT](https://github.com/AI4Finance-Foundation/FinGPT) | [Large Language Models (LLMs)](#large-language-models-llms) | FinGPT: Open-Source Financial Large Language Models! Revolutionize 🔥 We release the trained model on HuggingFace. | 21,881 |
 | [QwenLM/Qwen](https://github.com/QwenLM/Qwen) | [Large Language Models (LLMs)](#large-language-models-llms) | The official repo of Qwen (通义千问) chat & pretrained large language model proposed by Alibaba Group. | 22,253 |
+| [cloudquery/cloudquery](https://github.com/cloudquery/cloudquery) | [MLOps & Data Engineering](#mlops--data-engineering) | Data pipelines for cloud config and security data. Build cloud asset inventory, CSPM, FinOps, and vulnerability management solutions. Extract from… | 6,600 |
 | [clearml/clearml](https://github.com/clearml/clearml) | [MLOps & Data Engineering](#mlops--data-engineering) | ClearML - Auto-Magical CI/CD to streamline your AI workload. Experiment Management, Data Management, Pipeline, Orchestration, Scheduling & Serving in… | 6,999 |
 | [mage-ai/mage-ai](https://github.com/mage-ai/mage-ai) | [MLOps & Data Engineering](#mlops--data-engineering) | 🧙 Build, run, and manage data pipelines for integrating and transforming data. | 8,871 |
 | [Tiiny-AI/PowerInfer](https://github.com/Tiiny-AI/PowerInfer) | [MLOps & Data Engineering](#mlops--data-engineering) | High-speed Large Language Model Serving for Local Deployment | 9,934 |
@@ -166,6 +202,15 @@ Showing 5 of 51 new or returning projects since 2026-12-23, starting with the fe
 | [pathwaycom/serviette](https://github.com/pathwaycom/serviette) | [RAG & Vector Systems](#rag--vector-systems) | A no-code RAG server that keeps answers in sync with your documents. Works with 8 vector databases. Built on Pathway. | 58,526 |
 | [infiniflow/ragflow](https://github.com/infiniflow/ragflow) | [RAG & Vector Systems](#rag--vector-systems) | Extract text and tables from documents and trace generated answers back to the source passages. | 97,065 |
 | [Farama-Foundation/PettingZoo](https://github.com/Farama-Foundation/PettingZoo) | [Reinforcement Learning](#reinforcement-learning) | Test multiple agents in cooperative or competitive environments where they take turns or act simultaneously. | 3,579 |
+| [Red-Hat-AI-Innovation-Team/sdg_hub](https://github.com/Red-Hat-AI-Innovation-Team/sdg_hub) | [Synthetic Data & Annotation](#synthetic-data--annotation) | Synthetic Data Generation Toolkit for LLMs | 178 |
+| [HuangZC0419/Label-fast](https://github.com/HuangZC0419/Label-fast) | [Synthetic Data & Annotation](#synthetic-data--annotation) | 数据标注与分类工具 Label-Fast：离线多模态标注平台，PDF 混合标注可导出原版式标注 PDF（逐行高亮 + 图/表/公式框），覆盖文本 NER/RE、图像框选、VQA、国标分类与 RoBERTa-CRF 训练。Offline multimodal annotation toolkit… | 827 |
+| [InternScience/GraphGen](https://github.com/InternScience/GraphGen) | [Synthetic Data & Annotation](#synthetic-data--annotation) | GraphGen: Enhancing Supervised Fine-Tuning for LLMs with Knowledge-Driven Synthetic Data Generation | 1,247 |
+| [opendatalab/LabelLLM](https://github.com/opendatalab/LabelLLM) | [Synthetic Data & Annotation](#synthetic-data--annotation) | The Open-Source Data Annotation Platform | 1,301 |
+| [opendatalab/labelU](https://github.com/opendatalab/labelU) | [Synthetic Data & Annotation](#synthetic-data--annotation) | Open-source multimodal data annotation platform with AI auto-annotation support. | 1,729 |
+| [argilla-io/distilabel](https://github.com/argilla-io/distilabel) | [Synthetic Data & Annotation](#synthetic-data--annotation) | Generate synthetic training examples with language models and send them for human review using this community-maintained framework. | 3,507 |
+| [argilla-io/argilla](https://github.com/argilla-io/argilla) | [Synthetic Data & Annotation](#synthetic-data--annotation) | Collect human ratings of generated replies in a shared workspace. The maintainers plan only patches and bug fixes. | 5,254 |
+| [doccano/doccano](https://github.com/doccano/doccano) | [Synthetic Data & Annotation](#synthetic-data--annotation) | Open source annotation tool for machine learning practitioners. | 10,835 |
+| [cvat-ai/cvat](https://github.com/cvat-ai/cvat) | [Synthetic Data & Annotation](#synthetic-data--annotation) | CVAT is a leading data annotation platform for image, video, audio, and 3D datasets. It offers open-source, cloud, and enterprise products, as well… | 17,389 |
 
 </details>
 
@@ -177,6 +222,8 @@ Showing 5 of 51 new or returning projects since 2026-12-23, starting with the fe
 - [Generative Art & Video](#generative-art--video)
 - [AI Agents & Frameworks](#ai-agents--frameworks)
 - [RAG & Vector Systems](#rag--vector-systems)
+- [LLM Fine-Tuning & Post-Training](#llm-fine-tuning--post-training)
+- [Synthetic Data & Annotation](#synthetic-data--annotation)
 - [LLM Evaluation](#llm-evaluation)
 - [LLM Observability](#llm-observability)
 - [LLM Guardrails & Safety Testing](#llm-guardrails--safety-testing)
@@ -265,6 +312,32 @@ Showing 5 of 51 new or returning projects since 2026-12-23, starting with the fe
 - [volcengine/OpenViking](https://github.com/volcengine/OpenViking) — Self-evolving Context Database for AI Agents. Unify Agent Memory, Knowledge RAG and Skills. `Python` · ⭐ 44,304 · forks 3,819 · updated 2026-12-30 · license AGPL-3.0
 - [VectifyAI/PageIndex](https://github.com/VectifyAI/PageIndex) — 📑 PageIndex: Document Index for Vectorless, Reasoning-based RAG `Python` · ⭐ 41,446 · forks 3,569 · updated 2026-12-30 · license MIT
 
+## LLM Fine-Tuning & Post-Training
+
+- [unslothai/unsloth](https://github.com/unslothai/unsloth) `Fine-tuning` `LoRA` `GPU` `Quantization` — Fine-tune a language model on a GPU with low-rank adapters and optional 4-bit model loading. `Python` · ⭐ 85,897 · forks 8,068 · updated 2026-12-30 · license Apache-2.0 · **Reviewed**
+- [hiyouga/LlamaFactory](https://github.com/hiyouga/LlamaFactory) `Fine-tuning` `LoRA` `Web UI` — Select a model, dataset and training method in a web interface to fine-tune a language model. `Python` · ⭐ 76,756 · forks 9,516 · updated 2026-12-30 · license Apache-2.0 · **Reviewed**
+- [huggingface/trl](https://github.com/huggingface/trl) `Fine-tuning` `Preferences` `RL` — Fine-tune language models using preferred and rejected replies or rewards for generated answers. `Python` · ⭐ 20,130 · forks 3,252 · updated 2026-12-30 · license Apache-2.0 · **Reviewed**
+- [axolotl-ai-cloud/axolotl](https://github.com/axolotl-ai-cloud/axolotl) `Fine-tuning` `LoRA` `YAML` — Configure the model, dataset and adapter settings for language model fine-tuning in a reusable YAML file. `Python` · ⭐ 12,835 · forks 1,520 · updated 2026-12-28 · license Apache-2.0 · **Reviewed**
+- [kvcache-ai/ktransformers](https://github.com/kvcache-ai/ktransformers) — A Flexible Framework for Experiencing Heterogeneous LLM Inference/Fine-tune Optimizations `Python` · ⭐ 19,830 · forks 1,639 · updated 2026-12-30 · license Apache-2.0
+- [modelscope/ms-swift](https://github.com/modelscope/ms-swift) — ModelScope's open-source LLM training framework: fine-tune and post-train 1000+ LLMs, multimodal and MoE models with SFT, LoRA, RLHF, GRPO and agentic RL on Megatron, Transformers, vLLM or SGLang — from a single GPU to multi-node clusters.(AAAI 2025). `Python` · ⭐ 16,394 · forks 1,920 · updated 2026-12-30 · license Apache-2.0
+- [MakazhanAlpamys/Soup](https://github.com/MakazhanAlpamys/Soup) — Fine-tune LLMs from one YAML. Layer streaming trains an 8B model on a 4 GB laptop GPU. `Python` · ⭐ 11,469 · forks 1,889 · updated 2026-12-25 · license Apache-2.0
+- [oumi-ai/oumi](https://github.com/oumi-ai/oumi) — Easily fine-tune (SFT/RL), evaluate, and deploy Qwen, Gemma, or any open agentic LLM/VLM! `Python` · ⭐ 9,456 · forks 822 · updated 2026-12-29 · license Apache-2.0
+- [h2oai/h2o-llmstudio](https://github.com/h2oai/h2o-llmstudio) — H2O LLM Studio - a framework and no-code GUI for fine-tuning LLMs. Documentation: https://docs.h2o.ai/h2o-llmstudio/ `Python` · ⭐ 5,200 · forks 564 · updated 2026-12-25 · license Apache-2.0
+- [google/tunix](https://github.com/google/tunix) — A Lightweight LLM Post-Training Library `Python` · ⭐ 2,566 · forks 404 · updated 2026-12-30 · license Apache-2.0
+
+## Synthetic Data & Annotation
+
+- [HumanSignal/label-studio](https://github.com/HumanSignal/label-studio) `Data` `Annotation` — Annotate text, images, audio and video in a browser and export the labels for model training. `TypeScript` · ⭐ 28,952 · forks 3,846 · updated 2026-12-30 · license Apache-2.0 · **Reviewed**
+- [argilla-io/argilla](https://github.com/argilla-io/argilla) `Annotation` `Preferences` `Human feedback` — Collect human ratings of generated replies in a shared workspace. The maintainers plan only patches and bug fixes. `Python` · ⭐ 5,254 · forks 525 · updated 2026-12-21 · license Apache-2.0 · **Reviewed**
+- [argilla-io/distilabel](https://github.com/argilla-io/distilabel) `Synthetic data` `Pipelines` `Human feedback` — Generate synthetic training examples with language models and send them for human review using this community-maintained framework. `Python` · ⭐ 3,507 · forks 277 · updated 2026-12-21 · license Apache-2.0 · **Reviewed**
+- [cvat-ai/cvat](https://github.com/cvat-ai/cvat) — CVAT is a leading data annotation platform for image, video, audio, and 3D datasets. It offers open-source, cloud, and enterprise products, as well as labeling services, with AI-assisted labeling, quality assurance, team collaboration, analytics, and developer APIs. `Python` · ⭐ 17,389 · forks 4,114 · updated 2026-12-30 · license MIT
+- [doccano/doccano](https://github.com/doccano/doccano) — Open source annotation tool for machine learning practitioners. `Python` · ⭐ 10,835 · forks 1,818 · updated 2026-12-30 · license MIT
+- [opendatalab/labelU](https://github.com/opendatalab/labelU) — Open-source multimodal data annotation platform with AI auto-annotation support. `Python` · ⭐ 1,729 · forks 193 · updated 2026-12-29 · license Apache-2.0
+- [opendatalab/LabelLLM](https://github.com/opendatalab/LabelLLM) — The Open-Source Data Annotation Platform `TypeScript` · ⭐ 1,301 · forks 135 · updated 2026-07-02 · license Apache-2.0
+- [InternScience/GraphGen](https://github.com/InternScience/GraphGen) — GraphGen: Enhancing Supervised Fine-Tuning for LLMs with Knowledge-Driven Synthetic Data Generation `Python` · ⭐ 1,247 · forks 107 · updated 2026-12-17 · license Apache-2.0
+- [HuangZC0419/Label-fast](https://github.com/HuangZC0419/Label-fast) — 数据标注与分类工具 Label-Fast：离线多模态标注平台，PDF 混合标注可导出原版式标注 PDF（逐行高亮 + 图/表/公式框），覆盖文本 NER/RE、图像框选、VQA、国标分类与 RoBERTa-CRF 训练。Offline multimodal annotation toolkit with annotated-PDF export. `Python` · ⭐ 827 · forks 9 · updated 2026-12-25 · license MIT
+- [Red-Hat-AI-Innovation-Team/sdg_hub](https://github.com/Red-Hat-AI-Innovation-Team/sdg_hub) — Synthetic Data Generation Toolkit for LLMs `Python` · ⭐ 178 · forks 64 · updated 2026-12-09 · license Apache-2.0
+
 ## LLM Evaluation
 
 - [promptfoo/promptfoo](https://github.com/promptfoo/promptfoo) `Evaluation` `Prompts` `Regression tests` — Run the same test cases against different prompts or models and check the outputs with assertions in CI. `TypeScript` · ⭐ 29,042 · forks 3,222 · updated 2026-12-30 · license MIT · **Reviewed**
@@ -303,7 +376,6 @@ Showing 5 of 51 new or returning projects since 2026-12-23, starting with the fe
 
 - [apache/airflow](https://github.com/apache/airflow) `Pipelines` `Scheduling` — Define task dependencies in Python, schedule data pipelines and investigate failed runs in a web interface. `Python` · ⭐ 48,122 · forks 18,823 · updated 2026-12-30 · license Apache-2.0 · **Reviewed**
 - [mlflow/mlflow](https://github.com/mlflow/mlflow) `Experiment tracking` `Deployment` `Production` — Compare parameters and metrics across training runs and register model versions for deployment. `Python` · ⭐ 30,907 · forks 6,873 · updated 2026-12-30 · license Apache-2.0 · **Reviewed**
-- [HumanSignal/label-studio](https://github.com/HumanSignal/label-studio) `Data` `Annotation` — Annotate text, images, audio and video in a browser and export the labels for model training. `TypeScript` · ⭐ 28,952 · forks 3,846 · updated 2026-12-30 · license Apache-2.0 · **Reviewed**
 - [PrefectHQ/prefect](https://github.com/PrefectHQ/prefect) `Pipelines` `Scheduling` — Turn Python functions into data pipelines that retry failed tasks and respond to events. `Python` · ⭐ 24,405 · forks 2,822 · updated 2026-12-30 · license Apache-2.0 · **Reviewed**
 - [treeverse/dvc](https://github.com/treeverse/dvc) `Data` `Versioning` — Track dataset and model versions in Git while keeping large files in remote storage. `Python` · ⭐ 16,072 · forks 1,375 · updated 2026-12-25 · license Apache-2.0 · **Reviewed**
 - [vectordotdev/vector](https://github.com/vectordotdev/vector) — A high-performance observability data pipeline. `Rust` · ⭐ 23,234 · forks 2,506 · updated 2026-12-29 · license MPL-2.0
@@ -311,6 +383,7 @@ Showing 5 of 51 new or returning projects since 2026-12-23, starting with the fe
 - [Tiiny-AI/PowerInfer](https://github.com/Tiiny-AI/PowerInfer) — High-speed Large Language Model Serving for Local Deployment `C++` · ⭐ 9,934 · forks 622 · updated 2026-05-11 · license MIT
 - [mage-ai/mage-ai](https://github.com/mage-ai/mage-ai) — 🧙 Build, run, and manage data pipelines for integrating and transforming data. `Python` · ⭐ 8,871 · forks 1,015 · updated 2026-12-15 · license Apache-2.0
 - [clearml/clearml](https://github.com/clearml/clearml) — ClearML - Auto-Magical CI/CD to streamline your AI workload. Experiment Management, Data Management, Pipeline, Orchestration, Scheduling & Serving in one MLOps/LLMOps solution `Python` · ⭐ 6,999 · forks 837 · updated 2026-12-22 · license Apache-2.0
+- [cloudquery/cloudquery](https://github.com/cloudquery/cloudquery) — Data pipelines for cloud config and security data. Build cloud asset inventory, CSPM, FinOps, and vulnerability management solutions. Extract from AWS, Azure, GCP, and 70+ cloud and SaaS sources. `Go` · ⭐ 6,600 · forks 566 · updated 2026-12-30 · license MPL-2.0
 
 ## Datasets & Training Data
 
@@ -322,7 +395,6 @@ Showing 5 of 51 new or returning projects since 2026-12-23, starting with the fe
 
 ## Reinforcement Learning
 
-- [huggingface/trl](https://github.com/huggingface/trl) `RL` `Fine-tuning` — Fine-tune language models with group relative policy optimization using rewards for generated answers. `Python` · ⭐ 20,130 · forks 3,252 · updated 2026-12-30 · license Apache-2.0 · **Reviewed**
 - [DLR-RM/stable-baselines3](https://github.com/DLR-RM/stable-baselines3) `RL` `Training` — Train agents in Gymnasium environments with PyTorch implementations of PPO, DQN and other algorithms. `Python` · ⭐ 14,175 · forks 2,194 · updated 2026-12-11 · license MIT · **Reviewed**
 - [Farama-Foundation/Gymnasium](https://github.com/Farama-Foundation/Gymnasium) `RL` `Environments` — Train and compare reinforcement learning agents across environments that share a standard Python API. `Python` · ⭐ 12,967 · forks 1,601 · updated 2026-12-28 · license MIT · **Reviewed**
 - [Farama-Foundation/PettingZoo](https://github.com/Farama-Foundation/PettingZoo) `RL` `Multi-agent` `Environments` — Test multiple agents in cooperative or competitive environments where they take turns or act simultaneously. `Python` · ⭐ 3,579 · forks 594 · updated 2026-12-29 · license MIT · **Reviewed**

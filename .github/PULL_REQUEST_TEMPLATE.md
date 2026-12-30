@@ -16,6 +16,8 @@ Use the [contribution guide](https://github.com/ernie55ernie/awesome-ai/blob/mai
 | Suggested tags (optional) | <!-- Reuse up to four task or deployment labels from the catalog. --> |
 | Comparison (optional) | <!-- Name the goal, a repeatable first experiment and a link to the project documentation. --> |
 
+<!-- For a training experiment, explain how to keep evaluation examples out of the training data. -->
+
 - [ ] I checked the catalog and pending submissions for duplicates.
 - [ ] I verified the inclusion criteria or explained the requested exception with supporting evidence.
 - [ ] I updated the catalog source files and left the generated README entries untouched.

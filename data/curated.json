@@ -154,6 +154,76 @@
     "description": "Connect retrievers, routers and language models in a Python pipeline for document search and question answering.",
     "tags": ["RAG", "Retrieval", "Pipelines"]
   },
+  "unslothai/unsloth": {
+    "category": "LLM Fine-Tuning & Post-Training",
+    "description": "Fine-tune a language model on a GPU with low-rank adapters and optional 4-bit model loading.",
+    "tags": ["Fine-tuning", "LoRA", "GPU", "Quantization"],
+    "comparison": {
+      "name": "Unsloth",
+      "use_case": "Fit adapter training within a GPU memory budget",
+      "first_test": "Train LoRA adapters in two fresh sessions with 4-bit loading on and off. Keep batch size fixed and compare peak reserved GPU memory."
+    }
+  },
+  "hiyouga/LlamaFactory": {
+    "category": "LLM Fine-Tuning & Post-Training",
+    "description": "Select a model, dataset and training method in a web interface to fine-tune a language model.",
+    "tags": ["Fine-tuning", "LoRA", "Web UI"],
+    "comparison": {
+      "name": "LLaMA-Factory",
+      "use_case": "Run supervised fine-tuning from a web interface",
+      "first_test": "Register the reviewed return examples, select them in LLaMA Board and run a short supervised LoRA job."
+    }
+  },
+  "huggingface/trl": {
+    "category": "LLM Fine-Tuning & Post-Training",
+    "description": "Fine-tune language models using preferred and rejected replies or rewards for generated answers.",
+    "tags": ["Fine-tuning", "Preferences", "RL"],
+    "comparison": {
+      "name": "TRL",
+      "use_case": "Teach a model which of two replies to prefer",
+      "first_test": "Pair a correct return decision with an incorrect one for each training prompt. Run DPOTrainer and compare held-out decisions."
+    }
+  },
+  "axolotl-ai-cloud/axolotl": {
+    "category": "LLM Fine-Tuning & Post-Training",
+    "description": "Configure the model, dataset and adapter settings for language model fine-tuning in a reusable YAML file.",
+    "tags": ["Fine-tuning", "LoRA", "YAML"],
+    "comparison": {
+      "name": "Axolotl",
+      "use_case": "Repeat a training run with one setting changed",
+      "first_test": "Use one YAML file to preprocess mock returns and train a LoRA adapter. Change only the learning rate and compare validation loss."
+    }
+  },
+  "HumanSignal/label-studio": {
+    "category": "Synthetic Data & Annotation",
+    "description": "Annotate text, images, audio and video in a browser and export the labels for model training.",
+    "tags": ["Data", "Annotation"],
+    "comparison": {
+      "name": "Label Studio",
+      "use_case": "Mark the parts of a request that identify an order",
+      "first_test": "Label order IDs and dates in ten fictional return requests. Export the text and labeled spans as JSON."
+    }
+  },
+  "argilla-io/argilla": {
+    "category": "Synthetic Data & Annotation",
+    "description": "Collect human ratings of generated replies in a shared workspace. The maintainers plan only patches and bug fixes.",
+    "tags": ["Annotation", "Preferences", "Human feedback"],
+    "comparison": {
+      "name": "Argilla",
+      "use_case": "Review generated replies before training",
+      "first_test": "In a restricted workspace, label each reply good or bad against the policy. Keep correct replies as supervised examples."
+    }
+  },
+  "argilla-io/distilabel": {
+    "category": "Synthetic Data & Annotation",
+    "description": "Generate synthetic training examples with language models and send them for human review using this community-maintained framework.",
+    "tags": ["Synthetic data", "Pipelines", "Human feedback"],
+    "comparison": {
+      "name": "Distilabel",
+      "use_case": "Build a synthetic dataset of questions and answers",
+      "first_test": "Generate replies to ten fictional return requests under the 30-day policy. Send the question and reply pairs to Argilla."
+    }
+  },
   "promptfoo/promptfoo": {
     "category": "LLM Evaluation",
     "description": "Run the same test cases against different prompts or models and check the outputs with assertions in CI.",
@@ -282,11 +352,6 @@
     "description": "Track dataset and model versions in Git while keeping large files in remote storage.",
     "tags": ["Data", "Versioning"]
   },
-  "HumanSignal/label-studio": {
-    "category": "MLOps & Data Engineering",
-    "description": "Annotate text, images, audio and video in a browser and export the labels for model training.",
-    "tags": ["Data", "Annotation"]
-  },
   "PrefectHQ/prefect": {
     "category": "MLOps & Data Engineering",
     "description": "Turn Python functions into data pipelines that retry failed tasks and respond to events.",
@@ -331,11 +396,6 @@
     "category": "Reinforcement Learning",
     "description": "Test multiple agents in cooperative or competitive environments where they take turns or act simultaneously.",
     "tags": ["RL", "Multi-agent", "Environments"]
-  },
-  "huggingface/trl": {
-    "category": "Reinforcement Learning",
-    "description": "Fine-tune language models with group relative policy optimization using rewards for generated answers.",
-    "tags": ["RL", "Fine-tuning"]
   },
   "tensorflow/tensorflow": {
     "category": "Machine Learning Frameworks",

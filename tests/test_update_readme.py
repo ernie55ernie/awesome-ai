@@ -566,11 +566,14 @@ class UpdateReadmeTests(unittest.TestCase):
                     self.assertEqual(snapshot, expected)
 
     def test_llm_comparison_links_follow_their_own_rankings_across_refreshes(self):
-        categories = {
-            "LLM Evaluation": ["eval query"],
-            "LLM Observability": ["trace query"],
-            "LLM Guardrails & Safety Testing": ["safety query"],
+        titles = {
+            "LLM Fine-Tuning & Post-Training": "Fine-tuning frameworks",
+            "Synthetic Data & Annotation": "Synthetic data and annotation tools",
+            "LLM Evaluation": "Evaluation tools",
+            "LLM Observability": "Tracing and monitoring",
+            "LLM Guardrails & Safety Testing": "Guardrails and safety tests",
         }
+        categories = {category: [f"{category} query"] for category in titles}
         rules = {
             f"org/{i}-{tool}": {
                 "category": category,
@@ -584,26 +587,26 @@ class UpdateReadmeTests(unittest.TestCase):
         }
         self.curated_path.write_text(json.dumps(rules))
         with patch.object(update_readme, "CATEGORIES", categories):
-            for archived in (False, True):
-                with self.subTest(archived=archived):
+            for archived in (None, *titles):
+                with self.subTest(category_losing_a_tool=archived):
                     self.get.side_effect = [
                         github_response(
-                            200, repository(name) | {"archived": archived and name == "org/1-two"}
+                            200, repository(name) | {
+                                "archived": rule["category"] == archived and name.endswith("-two")
+                            }
                         )
-                        for name in rules
+                        for name, rule in rules.items()
                     ] + [search_response() for _ in categories]
                     self.assertEqual(update_readme.main(), 0)
                     guide, catalog = self.readme_path.read_text().split("## Contents")
-                    self.assertIn("[Evaluation tools](#evaluation-tools)", guide)
-                    self.assertIn("[Guardrails and safety tests](#guardrails-and-safety-tests)", guide)
-                    self.assertEqual(
-                        "[Tracing and monitoring](#tracing-and-monitoring)" in guide, not archived
-                    )
-                    self.assertEqual("### Tracing and monitoring" in guide, not archived)
-                    self.assertIn("## LLM Observability\n", catalog)
-                    self.assertIn("[LLM Observability](#llm-observability)", catalog)
-                    self.assertIn("org/1-one", catalog)
-                    self.assertEqual("org/1-two" in catalog, not archived)
+                    for i, (category, title) in enumerate(titles.items()):
+                        visible = category != archived
+                        self.assertEqual(update_readme.category_link(title) in guide, visible)
+                        self.assertEqual(f"### {title}\n" in guide, visible)
+                        self.assertIn(f"## {category}\n", catalog)
+                        self.assertIn(update_readme.category_link(category), catalog)
+                        self.assertIn(f"org/{i}-one", catalog)
+                        self.assertEqual(f"org/{i}-two" in catalog, visible)
                     self.assertEqual(guide.count("```mermaid"), 1)
 
     def test_license_evidence_requires_a_file_inside_the_reviewed_repository(self):
@@ -2364,12 +2367,123 @@ class UpdateReadmeTests(unittest.TestCase):
 
 class DiscoveryTests(unittest.TestCase):
     def test_category_relevance_filters_false_matches_before_ranking(self):
+        tuning = "LLM Fine-Tuning & Post-Training"
+        synthetic = "Synthetic Data & Annotation"
         future_agi = (
             "Open-source, end-to-end platform for evaluating, observing, and improving LLM "
             "and AI agent applications. Tracing · Evals · Simulations · Datasets · Gateway · "
             "Guardrails. Self-hostable. Apache 2.0."
         )
         for category, wrong, right in [
+            (tuning, "A fine-tuned LLM for legal questions", "Fine-tune LLMs with LoRA"),
+            (
+                tuning,
+                "Hyperparameter tuning for machine learning",
+                "A framework for fine-tuning large language models",
+            ),
+            (tuning, "Fine-tune image classifiers", "LLM post-training toolkit"),
+            (
+                tuning,
+                "Train a LoRA adapter for an image generator",
+                "Train a LoRA adapter for a language model",
+            ),
+            (tuning, "Serve LoRA adapters for LLMs", "Train adapters for large language models"),
+            (tuning, "LLM fine-tuning dataset for chatbots", "LLM fine-tuning with LoRA"),
+            (tuning, "Fine-tuning LLMs: a survey", "Tools for fine-tuning your LLMs"),
+            (
+                tuning,
+                "A dataset for fine-tuning language models",
+                "Fine-tuning framework for large language models",
+            ),
+            (tuning, "LLM post-training benchmarks", "A library for LLM post-training"),
+            (tuning, "Supports LLM post-training quantization", "Supports LLM post-training"),
+            (tuning, "A dataset to fine-tune LLMs", "Fine-tune a language model with LoRA"),
+            (tuning, "A benchmark to compare LLM fine-tuning tools", "Fine-tune an LLM"),
+            (
+                tuning,
+                "A dataset designed to fine-tune LLMs",
+                "A survey of LLMs that compares models and provides a framework for fine-tuning an LLM",
+            ),
+            (
+                tuning,
+                "A survey of LLM post-training frameworks",
+                "A framework for fine-tuning an LLM",
+            ),
+            (
+                tuning,
+                "A benchmark for LLM fine-tuning tools",
+                "A benchmark for LLM fine-tuning tools. Also fine-tunes LLMs.",
+            ),
+            (tuning, "A curated list of LLM fine-tuning tools", "Fine-tune and deploy LLMs"),
+            (
+                tuning,
+                "Fine-tune image classifiers and deploy LLMs",
+                "Easily fine-tune (SFT/RL), evaluate, and deploy Qwen, Gemma, or any open "
+                "agentic LLM/VLM!",
+            ),
+            (synthetic, "Synthetic monitoring of websites", "Generate synthetic training data"),
+            # GitHub descriptions from NVIDIA-NeMo/DataDesigner and Project-AgML/AgML.
+            (
+                synthetic,
+                "A benchmark for generating high-quality synthetic data",
+                "🎨 NeMo Data Designer: Generate high-quality synthetic data from scratch or from seed data.",
+            ),
+            (
+                synthetic,
+                "A dataset to train, validate and generate synthetic data",
+                "AgML is a centralized framework for agricultural machine learning. AgML provides access "
+                "to public agricultural datasets for common agricultural deep learning tasks, with "
+                "standard benchmarks and pretrained models, as well the ability to generate synthetic "
+                "data and annotations.",
+            ),
+            (synthetic, "Review model replies for accuracy", "Review model replies for training"),
+            (synthetic, "Label email replies for follow-up", "Label model replies for LLM training"),
+            (
+                synthetic,
+                "A dataset of model responses for training",
+                "Review and rank model responses to create preference pairs for training",
+            ),
+            (
+                synthetic,
+                "Generate reports on synthetic data",
+                "Generate high quality synthetic training data",
+            ),
+            (
+                synthetic,
+                "A synthetic dataset of coding questions",
+                "A synthetic dataset generation framework for coding tasks",
+            ),
+            (synthetic, "Python type annotations", "Data labeling and annotation tool"),
+            (synthetic, "A tool for PDF annotation", "A platform for data labelling"),
+            (synthetic, "A benchmark for synthetic data generation", "Tools for data annotation"),
+            (synthetic, "A survey of synthetic data generation", "LLM-based synthetic data generation"),
+            (synthetic, "A multi-label dataset for image classification", "Label datasets for ML"),
+            (synthetic, "A noisy-label dataset", "Auto-label datasets with a model"),
+            (
+                synthetic,
+                "A benchmark for generating synthetic data with LLMs",
+                "Generate synthetic data with LLMs",
+            ),
+            (
+                synthetic,
+                "A survey of LLM-based synthetic data generation",
+                "A survey of LLM-based synthetic data generation. Generate synthetic data here.",
+            ),
+            (
+                synthetic,
+                "A benchmark for synthetic data generation tools",
+                "Synthetic data generation toolkit for LLMs",
+            ),
+            (
+                synthetic,
+                "A curated list of data annotation tools",
+                "Data annotation component library --provided as NPM packages",
+            ),
+            (
+                synthetic,
+                "PDF annotation tool",
+                "Open source annotation tool for machine learning practitioners.",
+            ),
             ("LLM Evaluation", "CPU benchmarks for inference", "LLM evaluation framework"),
             ("LLM Evaluation", "Use an LLM to evaluate résumés", "Evaluate RAG pipelines"),
             ("LLM Evaluation", "Test web APIs", "Benchmarks for large language models"),
@@ -3133,6 +3247,155 @@ class DiscoveryTests(unittest.TestCase):
                 )
                 self.assertEqual(selected, [candidates[1]])
 
+    def test_training_tool_surveys_and_comparisons_need_an_independent_capability(self):
+        tuning = "LLM Fine-Tuning & Post-Training"
+        synthetic = "Synthetic Data & Annotation"
+        for category, description in (
+            (tuning, "LLM fine-tuning tools: a survey"),
+            (tuning, "LLM fine-tuning frameworks: a benchmark"),
+            (tuning, "LLM fine-tuning frameworks — an empirical comparison"),
+            (tuning, "Benchmarking LLM fine-tuning frameworks"),
+            (synthetic, "Data annotation tools for NLP: a survey"),
+            (synthetic, "Data annotation tools for NLP: a benchmark"),
+            (synthetic, "Compare data annotation tools"),
+        ):
+            with self.subTest(description=description):
+                self.assertFalse(update_readme.matches_category(category, description))
+                action = "Fine-tune your LLM" if category == tuning else "Generate synthetic data"
+                self.assertTrue(update_readme.matches_category(category, f"{description}. {action}."))
+
+    def test_training_actions_can_share_a_list_with_benchmarks(self):
+        tuning = "LLM Fine-Tuning & Post-Training"
+        synthetic = "Synthetic Data & Annotation"
+        for category, description, expected in (
+            (tuning, "Fine-tune LLMs, run benchmarks and deploy models", True),
+            (tuning, "Fine-tune LLMs, benchmark and deploy models", True),
+            (tuning, "Run benchmarks, fine-tune LLMs and deploy models", True),
+            (tuning, "Benchmark and fine-tune LLMs", True),
+            (tuning, "Fine-tune and benchmark LLMs", True),
+            (tuning, "Fine-tune, benchmark and deploy LLMs", True),
+            (tuning, "This tool fine-tunes and benchmarks LLMs", True),
+            (tuning, "Benchmark, fine-tune and deploy LLMs", True),
+            (tuning, "Benchmark, deploy and fine-tune LLMs", True),
+            (tuning, "Benchmark model outputs, then fine-tune an LLM", True),
+            (synthetic, "Generate synthetic data, compare benchmarks and train a model", True),
+            (synthetic, "Compare benchmarks, generate synthetic data and train a model", True),
+            (synthetic, "Compare model quality, then label datasets for ML", True),
+            (tuning, "Compare RAG tools, LLM fine-tuning frameworks and inference servers", False),
+            (tuning, "Benchmark LLM fine-tuning tools and deploy models", False),
+            (tuning, "Fine-tune image classifiers and benchmark LLMs", False),
+            (tuning, "A dataset to fine-tune and benchmark LLMs", False),
+            (tuning, "Download a dataset to fine-tune LLMs", False),
+            (tuning, "A benchmark to train, validate, and fine-tune LLMs", False),
+            (synthetic, "Compare synthetic data generation tools and train a model", False),
+            (tuning, "LLM fine-tuning tools, an empirical benchmark", False),
+            (tuning, "LLM fine-tuning frameworks: large-scale comparison", False),
+            (synthetic, "Data annotation tools, a comparative survey", False),
+            (synthetic, "Data annotation tools, empirical comparison", False),
+        ):
+            with self.subTest(description=description):
+                self.assertEqual(update_readme.matches_category(category, description), expected)
+
+    def test_training_actions_require_a_separate_step_after_datasets_and_benchmarks(self):
+        tuning = "LLM Fine-Tuning & Post-Training"
+        synthetic = "Synthetic Data & Annotation"
+        for category, reference, action in (
+            (tuning, "Download a dataset of questions and answers", "fine-tune LLMs"),
+            (tuning, "Download a dataset of prompts, responses and labels", "fine-tune LLMs"),
+            (synthetic, "Download a dataset of prompts and templates", "generate synthetic data"),
+            (synthetic, "Explore a dataset of images, captions and tags", "generate synthetic examples"),
+        ):
+            with self.subTest(reference=reference):
+                self.assertFalse(update_readme.matches_category(category, f"{reference} to {action}"))
+                self.assertTrue(update_readme.matches_category(category, f"{reference}, then {action}"))
+                self.assertTrue(update_readme.matches_category(category, f"{reference} and {action}"))
+
+        for category, description, expected in (
+            (tuning, "Run benchmarks to compare models, then fine-tune LLMs", True),
+            (tuning, "Run a benchmark to select a model and then fine-tune an LLM", True),
+            (tuning, "Download a dataset of answers to questions, then fine-tune LLMs", True),
+            (synthetic, "Run benchmarks to find gaps, then generate synthetic data", True),
+            (synthetic, "Run benchmarks to find gaps, then label datasets for ML", True),
+            (synthetic, "Download a dataset for training and testing models that generate synthetic data", False),
+            (synthetic, "A benchmark to train, evaluate and generate synthetic data", False),
+            (tuning, "A benchmark to train and then fine-tune LLMs", False),
+            (tuning, "Run a benchmark to train, validate and fine-tune LLMs", False),
+            (tuning, "Download a dataset of prompts to train and fine-tune LLMs", False),
+        ):
+            with self.subTest(description=description):
+                self.assertEqual(update_readme.matches_category(category, description), expected)
+
+    def test_training_actions_are_distinct_from_dataset_purposes(self):
+        for category, action, purpose in (
+            (
+                "LLM Fine-Tuning & Post-Training",
+                "fine-tunes your LLM",
+                "A dataset to train and fine-tune LLMs",
+            ),
+            (
+                "Synthetic Data & Annotation",
+                "generates synthetic data",
+                "A dataset to train and generate synthetic data",
+            ),
+            (
+                "LLM Fine-Tuning & Post-Training",
+                "trains a LoRA adapter for an LLM",
+                "Download a dataset to train a LoRA adapter for an LLM",
+            ),
+            (
+                "Synthetic Data & Annotation",
+                "reviews model replies for training",
+                "Download a dataset to review model replies for training",
+            ),
+            (
+                "Synthetic Data & Annotation",
+                "generates high-quality synthetic data",
+                "Download a dataset for training models to generate high-quality synthetic data",
+            ),
+        ):
+            with self.subTest(category=category):
+                self.assertFalse(update_readme.matches_category(category, purpose))
+                description = f"This tool loads a dataset of conversations and {action}"
+                self.assertTrue(update_readme.matches_category(category, description))
+
+        for category, description in (
+            ("LLM Fine-Tuning & Post-Training", "Load a dataset of prompts and fine-tune an LLM"),
+            ("LLM Fine-Tuning & Post-Training", "Compare and fine-tune LLMs"),
+            ("Synthetic Data & Annotation", "Import a dataset of requests and generate synthetic data"),
+            ("Synthetic Data & Annotation", "Download datasets for training, then generate synthetic data"),
+        ):
+            with self.subTest(description=description):
+                self.assertTrue(update_readme.matches_category(category, description))
+
+    def test_training_and_annotation_capabilities_in_project_descriptions(self):
+        tuning = "LLM Fine-Tuning & Post-Training"
+        synthetic = "Synthetic Data & Annotation"
+        for category, description, expected in (
+            # KTransformers and Label-fast descriptions from the catalog cache.
+            (
+                tuning,
+                "A Flexible Framework for Experiencing Heterogeneous LLM Inference/Fine-tune "
+                "Optimizations",
+                True,
+            ),
+            (tuning, "A framework for heterogeneous LLM inference optimizations", False),
+            (
+                synthetic,
+                "数据标注与分类工具 Label-Fast：离线多模态标注平台，PDF 混合标注可导出原版式标注 PDF"
+                "（逐行高亮 + 图/表/公式框），覆盖文本 NER/RE、图像框选、VQA、国标分类与 RoBERTa-CRF "
+                "训练。Offline multimodal annotation toolkit with annotated-PDF export.",
+                True,
+            ),
+            (synthetic, "Offline PDF annotation toolkit with annotated-PDF export", False),
+            (synthetic, "Generate synthetic examples", True),
+            (synthetic, "Generate synthetic training examples", True),
+            (synthetic, "A collection of synthetic training examples", False),
+            (synthetic, "Label data for machine learning", True),
+            (synthetic, "A multi-label data set for machine learning", False),
+        ):
+            with self.subTest(description=description):
+                self.assertEqual(update_readme.matches_category(category, description), expected)
+
     def test_agent_recipients_need_an_independent_capability(self):
         category = "AI Agents & Frameworks"
         for description in (
@@ -3374,6 +3637,8 @@ class GenerateMarkdownTests(unittest.TestCase):
             "Generative Art & Video": "generative-art--video",
             "AI Agents & Frameworks": "ai-agents--frameworks",
             "RAG & Vector Systems": "rag--vector-systems",
+            "LLM Fine-Tuning & Post-Training": "llm-fine-tuning--post-training",
+            "Synthetic Data & Annotation": "synthetic-data--annotation",
             "LLM Evaluation": "llm-evaluation",
             "LLM Observability": "llm-observability",
             "LLM Guardrails & Safety Testing": "llm-guardrails--safety-testing",
