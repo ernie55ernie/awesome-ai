@@ -3296,6 +3296,35 @@ class DiscoveryTests(unittest.TestCase):
             with self.subTest(description=description):
                 self.assertEqual(update_readme.matches_category(category, description), expected)
 
+    def test_training_actions_require_a_separate_step_after_datasets_and_benchmarks(self):
+        tuning = "LLM Fine-Tuning & Post-Training"
+        synthetic = "Synthetic Data & Annotation"
+        for category, reference, action in (
+            (tuning, "Download a dataset of questions and answers", "fine-tune LLMs"),
+            (tuning, "Download a dataset of prompts, responses and labels", "fine-tune LLMs"),
+            (synthetic, "Download a dataset of prompts and templates", "generate synthetic data"),
+            (synthetic, "Explore a dataset of images, captions and tags", "generate synthetic examples"),
+        ):
+            with self.subTest(reference=reference):
+                self.assertFalse(update_readme.matches_category(category, f"{reference} to {action}"))
+                self.assertTrue(update_readme.matches_category(category, f"{reference}, then {action}"))
+                self.assertTrue(update_readme.matches_category(category, f"{reference} and {action}"))
+
+        for category, description, expected in (
+            (tuning, "Run benchmarks to compare models, then fine-tune LLMs", True),
+            (tuning, "Run a benchmark to select a model and then fine-tune an LLM", True),
+            (tuning, "Download a dataset of answers to questions, then fine-tune LLMs", True),
+            (synthetic, "Run benchmarks to find gaps, then generate synthetic data", True),
+            (synthetic, "Run benchmarks to find gaps, then label datasets for ML", True),
+            (synthetic, "Download a dataset for training and testing models that generate synthetic data", False),
+            (synthetic, "A benchmark to train, evaluate and generate synthetic data", False),
+            (tuning, "A benchmark to train and then fine-tune LLMs", False),
+            (tuning, "Run a benchmark to train, validate and fine-tune LLMs", False),
+            (tuning, "Download a dataset of prompts to train and fine-tune LLMs", False),
+        ):
+            with self.subTest(description=description):
+                self.assertEqual(update_readme.matches_category(category, description), expected)
+
     def test_training_actions_are_distinct_from_dataset_purposes(self):
         for category, action, purpose in (
             (

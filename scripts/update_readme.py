@@ -329,23 +329,25 @@ AGENT_REFERENCE = re.compile(
     rf"(?:coding agents?|{AUTONOMOUS_AGENT}|{AGENT_FRAMEWORK})\b)", re.I
 )
 
-# A new predicate can establish a separate capability. Keep infinitives
-# together in purpose phrases such as "a dataset to train and fine-tune LLMs".
-TRAINING_PREDICATE = r"(?:fine[- ]?tune|post[- ]?train|train|generate|annotate|label|review|rank|rate)"
+# Split introductions to a new capability here. Check verbs against the
+# actual match below, since "labels" can also be part of a dataset's contents.
+TRAINING_SEPARATOR = r"(?:,\s*|\b(?:and|but|as well(?: as)?) )"
 TRAINING_CLAUSE = re.compile(
-    r"[.!?;\n]+\s*|(?:,\s*|\b(?:and|but|as well(?: as)?) )(?:also )?"
-    r"(?=(?:provides?|includes?|offers?|supports?|(?:the )?(?:ability|option) to|"
-    rf"{TRAINING_PREDICATE}s)\b)", re.I
+    rf"[.!?;\n]+\s*|{TRAINING_SEPARATOR}(?:also )?"
+    r"(?=(?:provides?|includes?|offers?|supports?|(?:the )?(?:ability|option) to)\b)", re.I
 )
-TRAINING_ACTION_START = re.compile(rf"{TRAINING_PREDICATE}s?\b", re.I)
+TRAINING_ACTION_START = re.compile(
+    r"(?:fine[- ]?tune|post[- ]?train|train|generate|annotate|label|review|rank|rate)(?P<finite>s)?\b", re.I
+)
+TRAINING_ACTION_LINK = re.compile(rf"{TRAINING_SEPARATOR}(?:also |(?P<then>then ))?$", re.I)
 STUDY_NOUN = r"(?:surveys?|benchmarks?|comparisons?)"
 DATASET_NOUN = r"(?:data[- ]?sets?|corpus|corpora)"
-# A loaded dataset is an input. A dataset offered for download needs a
-# separate action ("download datasets for training, then generate ...").
 DATASET_OBJECT = rf"(?:a |the |your )?{DATASET_NOUN}"
-TRAINING_INPUT = re.compile(
-    rf"\b(?:(?:load|import|read|process|use)s? {DATASET_OBJECT}|"
-    rf"(?:download|explore)s? {DATASET_OBJECT}(?= (?:of|for) [^,]*(?:,| and )))\b", re.I
+TRAINING_INPUT = re.compile(rf"\b(?:load|import|read|process|use)s? {DATASET_OBJECT}\b", re.I)
+# An earlier action can supply inputs or measurements for a later one.
+TRAINING_PRIOR_STEP = re.compile(
+    rf"\b(?:(?:download|explore)s? {DATASET_OBJECT} (?:of|for)|"
+    r"(?:run|execute|use)s? (?:a |the )?benchmarks?)\b", re.I
 )
 # Keep purposes across lists, as in "a benchmark to train, test and fine-tune LLMs".
 TRAINING_REFERENCE = re.compile(
@@ -980,26 +982,43 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
     )
 
 
+def is_training_capability(match: re.Match[str]) -> bool:
+    """Distinguish a tool's own action from a dataset purpose or study subject."""
+    clause = match.string
+    if TRAINING_STUDY_SUFFIX.search(clause[match.end():]):
+        return False
+
+    # Only inspect the prefix. A dataset can be the object in "Label datasets".
+    prefix = TRAINING_INPUT.sub("", clause[:match.start()])
+    action = TRAINING_ACTION_START.match(match[0])
+    if action and (link := TRAINING_ACTION_LINK.search(prefix)):
+        if action["finite"]:
+            return True
+        # "to train and fine-tune" shares a purpose. "Run benchmarks to
+        # compare models, then fine-tune" starts a separate step.
+        step = TRAINING_PRIOR_STEP.search(prefix)
+        if step and (link["then"] or not re.search(r"\bto\b", prefix[step.end():], re.I)):
+            prefix = prefix[:step.start()]
+
+    if TRAINING_REFERENCE.search(prefix):
+        return False
+    # A verb starts its own action in "Benchmark, fine-tune and deploy LLMs".
+    # Nouns can remain in a list of tools under comparison across commas.
+    if action:
+        prefix = prefix.rpartition(",")[2]
+    return not TRAINING_STUDY_PREFIX.search(prefix)
+
+
 def matches_category(category: str, description: str) -> bool:
     signal = CATEGORY_SIGNALS.get(category)
     if signal is None:
         return True
     if category in {"LLM Fine-Tuning & Post-Training", "Synthetic Data & Annotation"}:
-        # Check references on either side of the capability. The match itself
-        # can include a dataset as the object of an action ("Label datasets").
-        for clause in TRAINING_CLAUSE.split(description):
-            for match in signal.finditer(clause):
-                prefix = TRAINING_INPUT.sub("", clause[:match.start()])
-                if TRAINING_REFERENCE.search(prefix) or TRAINING_STUDY_SUFFIX.search(clause[match.end():]):
-                    continue
-                # A verb starts its own action in "Benchmark, fine-tune and
-                # deploy LLMs". A noun can still be part of a list of tools
-                # under comparison, as in "Compare RAG, LLM fine-tuning tools".
-                if TRAINING_ACTION_START.match(match[0]):
-                    prefix = prefix.rpartition(",")[2]
-                if not TRAINING_STUDY_PREFIX.search(prefix):
-                    return True
-        return False
+        return any(
+            is_training_capability(match)
+            for clause in TRAINING_CLAUSE.split(description)
+            for match in signal.finditer(clause)
+        )
     if category == "LLM Guardrails & Safety Testing":
         # Mask only the removal phrase. Keep explicit detection or prevention
         # and any independent safety capability elsewhere in the description.
