@@ -2382,6 +2382,12 @@ class DiscoveryTests(unittest.TestCase):
                 "A framework for fine-tuning large language models",
             ),
             (tuning, "Fine-tune image classifiers", "LLM post-training toolkit"),
+            (
+                tuning,
+                "Train a LoRA adapter for an image generator",
+                "Train a LoRA adapter for a language model",
+            ),
+            (tuning, "Serve LoRA adapters for LLMs", "Train adapters for large language models"),
             (tuning, "LLM fine-tuning dataset for chatbots", "LLM fine-tuning with LoRA"),
             (tuning, "Fine-tuning LLMs: a survey", "Tools for fine-tuning your LLMs"),
             (
@@ -2416,6 +2422,32 @@ class DiscoveryTests(unittest.TestCase):
                 "agentic LLM/VLM!",
             ),
             (synthetic, "Synthetic monitoring of websites", "Generate synthetic training data"),
+            # GitHub descriptions from NVIDIA-NeMo/DataDesigner and Project-AgML/AgML.
+            (
+                synthetic,
+                "A benchmark for generating high-quality synthetic data",
+                "🎨 NeMo Data Designer: Generate high-quality synthetic data from scratch or from seed data.",
+            ),
+            (
+                synthetic,
+                "A dataset to train, validate and generate synthetic data",
+                "AgML is a centralized framework for agricultural machine learning. AgML provides access "
+                "to public agricultural datasets for common agricultural deep learning tasks, with "
+                "standard benchmarks and pretrained models, as well the ability to generate synthetic "
+                "data and annotations.",
+            ),
+            (synthetic, "Review model replies for accuracy", "Review model replies for training"),
+            (synthetic, "Label email replies for follow-up", "Label model replies for LLM training"),
+            (
+                synthetic,
+                "A dataset of model responses for training",
+                "Review and rank model responses to create preference pairs for training",
+            ),
+            (
+                synthetic,
+                "Generate reports on synthetic data",
+                "Generate high quality synthetic training data",
+            ),
             (
                 synthetic,
                 "A synthetic dataset of coding questions",
@@ -3239,6 +3271,10 @@ class DiscoveryTests(unittest.TestCase):
             (tuning, "Fine-tune LLMs, run benchmarks and deploy models", True),
             (tuning, "Fine-tune LLMs, benchmark and deploy models", True),
             (tuning, "Run benchmarks, fine-tune LLMs and deploy models", True),
+            (tuning, "Benchmark and fine-tune LLMs", True),
+            (tuning, "Fine-tune and benchmark LLMs", True),
+            (tuning, "Fine-tune, benchmark and deploy LLMs", True),
+            (tuning, "This tool fine-tunes and benchmarks LLMs", True),
             (tuning, "Benchmark, fine-tune and deploy LLMs", True),
             (tuning, "Benchmark, deploy and fine-tune LLMs", True),
             (tuning, "Benchmark model outputs, then fine-tune an LLM", True),
@@ -3247,6 +3283,10 @@ class DiscoveryTests(unittest.TestCase):
             (synthetic, "Compare model quality, then label datasets for ML", True),
             (tuning, "Compare RAG tools, LLM fine-tuning frameworks and inference servers", False),
             (tuning, "Benchmark LLM fine-tuning tools and deploy models", False),
+            (tuning, "Fine-tune image classifiers and benchmark LLMs", False),
+            (tuning, "A dataset to fine-tune and benchmark LLMs", False),
+            (tuning, "Download a dataset to fine-tune LLMs", False),
+            (tuning, "A benchmark to train, validate, and fine-tune LLMs", False),
             (synthetic, "Compare synthetic data generation tools and train a model", False),
             (tuning, "LLM fine-tuning tools, an empirical benchmark", False),
             (tuning, "LLM fine-tuning frameworks: large-scale comparison", False),
@@ -3268,6 +3308,21 @@ class DiscoveryTests(unittest.TestCase):
                 "generates synthetic data",
                 "A dataset to train and generate synthetic data",
             ),
+            (
+                "LLM Fine-Tuning & Post-Training",
+                "trains a LoRA adapter for an LLM",
+                "Download a dataset to train a LoRA adapter for an LLM",
+            ),
+            (
+                "Synthetic Data & Annotation",
+                "reviews model replies for training",
+                "Download a dataset to review model replies for training",
+            ),
+            (
+                "Synthetic Data & Annotation",
+                "generates high-quality synthetic data",
+                "Download a dataset for training models to generate high-quality synthetic data",
+            ),
         ):
             with self.subTest(category=category):
                 self.assertFalse(update_readme.matches_category(category, purpose))
@@ -3278,6 +3333,7 @@ class DiscoveryTests(unittest.TestCase):
             ("LLM Fine-Tuning & Post-Training", "Load a dataset of prompts and fine-tune an LLM"),
             ("LLM Fine-Tuning & Post-Training", "Compare and fine-tune LLMs"),
             ("Synthetic Data & Annotation", "Import a dataset of requests and generate synthetic data"),
+            ("Synthetic Data & Annotation", "Download datasets for training, then generate synthetic data"),
         ):
             with self.subTest(description=description):
                 self.assertTrue(update_readme.matches_category(category, description))

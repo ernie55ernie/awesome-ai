@@ -331,21 +331,26 @@ AGENT_REFERENCE = re.compile(
 
 # A new predicate can establish a separate capability. Keep infinitives
 # together in purpose phrases such as "a dataset to train and fine-tune LLMs".
-TRAINING_PREDICATE = r"(?:fine[- ]?tune|post[- ]?train|generate|annotate|label)"
+TRAINING_PREDICATE = r"(?:fine[- ]?tune|post[- ]?train|train|generate|annotate|label|review|rank|rate)"
 TRAINING_CLAUSE = re.compile(
-    r"[.!?;\n]+\s*|\b(?:and|but) (?:also )?"
-    rf"(?=(?:provides?|includes?|offers?|supports?|{TRAINING_PREDICATE}s)\b)", re.I
+    r"[.!?;\n]+\s*|(?:,\s*|\b(?:and|but|as well(?: as)?) )(?:also )?"
+    r"(?=(?:provides?|includes?|offers?|supports?|(?:the )?(?:ability|option) to|"
+    rf"{TRAINING_PREDICATE}s)\b)", re.I
 )
 TRAINING_ACTION_START = re.compile(rf"{TRAINING_PREDICATE}s?\b", re.I)
 STUDY_NOUN = r"(?:surveys?|benchmarks?|comparisons?)"
 DATASET_NOUN = r"(?:data[- ]?sets?|corpus|corpora)"
-# In "load a dataset of prompts and fine-tune an LLM", the dataset is
-# an input. Only a standalone dataset description should block the action.
+# A loaded dataset is an input. A dataset offered for download needs a
+# separate action ("download datasets for training, then generate ...").
+DATASET_OBJECT = rf"(?:a |the |your )?{DATASET_NOUN}"
 TRAINING_INPUT = re.compile(
-    rf"\b(?:load|import|read|process|use)s? (?:a |the |your )?{DATASET_NOUN}\b", re.I
+    rf"\b(?:(?:load|import|read|process|use)s? {DATASET_OBJECT}|"
+    rf"(?:download|explore)s? {DATASET_OBJECT}(?= (?:of|for) [^,]*(?:,| and )))\b", re.I
 )
+# Keep purposes across lists, as in "a benchmark to train, test and fine-tune LLMs".
 TRAINING_REFERENCE = re.compile(
     rf"\b(?:{DATASET_NOUN} (?:(?:used|designed) )?(?:to|for|of)|"
+    rf"{STUDY_NOUN} to|"
     r"(?:lists?|collections?) of)\b", re.I
 )
 TRAINING_STUDY_PREFIX = re.compile(
@@ -365,10 +370,15 @@ TRAINING_VERB = r"(?:fine[- ]?tune|post[- ]?train)s?"
 # not skip the first object in "fine-tune images and deploy LLMs".
 TRAINING_ACTION = (
     rf"{TRAINING_VERB}(?: \([\w/+-]{{1,24}}\))?"
-    rf"(?:(?:, |,? (?:and|or) )(?:{TRAINING_VERB}|(?:build|deploy|evaluate|run|serve|test)s?)){{0,2}} "
+    rf"(?:(?:, |,? (?:and|or) )(?:{TRAINING_VERB}|"
+    r"(?:benchmark|build|compare|deploy|evaluate|run|serve|test)s?)){0,2} "
     # A list of model names can end in "or any ... LLM".
     r"(?:(?:(?-i:[A-Z][\w-]*), ){1,3}(?:and|or) )?"
     rf"{TRAINING_TARGET}"
+)
+ADAPTER_TRAINING = (
+    r"train(?:s|ing)? (?:(?:an?|the|your) )?(?:(?:q?lora|low[- ]rank) )?adapters? "
+    rf"(?:for|on) {TRAINING_TARGET}"
 )
 TRAINING_TASK = r"(?:fine[- ]?tuning|post[- ]?training)"
 MODEL_TRAINING = (
@@ -376,6 +386,15 @@ MODEL_TRAINING = (
 )
 TOOL_NOUN = r"(?:(?:framework|tool(?:kit)?|platform|pipeline|studio|gui|suite)s?|librar(?:y|ies))"
 SYNTHETIC_DATA = r"synthetic (?:training |instruction )?(?:data(?:sets?)?|examples?)"
+EXAMPLE_GENERATION = (
+    r"generat(?:es?|ing) (?:(?:high[- ]quality|realistic|diverse|domain[- ]specific) ){0,2}"
+    rf"(?:{SYNTHETIC_DATA}|training examples)"
+)
+REPLY_ANNOTATION = (
+    r"(?:review(?:s|ing)?|rank(?:s|ing)?|rat(?:es?|ing)|label(?:s|l?ing)?) "
+    rf"(?:model|{LANGUAGE_MODEL}) (?:replies|responses|outputs|answers) "
+    r"(?:to (?:create|build) preference pairs )?for (?:llm |model )?training"
+)
 DATA_LABELING = r"(?:data labell?ing(?: and annotation)?|(?:data|multimodal) annotation)"
 ML_CONTEXT = r"(?:machine learning|ml|nlp|computer vision|model training)"
 
@@ -430,7 +449,7 @@ CATEGORY_SIGNALS = {
         r"vector (?:databases?|stores?|(?:similarity )?search|index(?:es)?))\b", re.I
     ),
     "LLM Fine-Tuning & Post-Training": re.compile(
-        rf"\b(?:{TRAINING_ACTION}|"
+        rf"\b(?:{TRAINING_ACTION}|{ADAPTER_TRAINING}|"
         rf"{LANGUAGE_MODEL} inference\s*(?:/|and)\s*fine[- ]?tun(?:e|ing) optimi[sz]ations?|"
         rf"{LANGUAGE_MODEL}[- ]{TRAINING_TASK} {TOOL_NOUN}|"
         rf"{TRAINING_TASK} {TOOL_NOUN} for {TRAINING_TARGET}|"
@@ -441,7 +460,7 @@ CATEGORY_SIGNALS = {
     "Synthetic Data & Annotation": re.compile(
         # Require generation or labeling capability. A fixed synthetic dataset
         # or a survey that mentions data generation alone is insufficient.
-        rf"\b(?:generat(?:es?|ing) (?:{SYNTHETIC_DATA}|training examples)|{SYNTHETIC_DATA} generators?|"
+        rf"\b(?:{EXAMPLE_GENERATION}|{REPLY_ANNOTATION}|{SYNTHETIC_DATA} generators?|"
         rf"{SYNTHETIC_DATA} generation {TOOL_NOUN}|"
         rf"(?:^|{TOOL_NOUN} for |(?:powered|based|driven) ){SYNTHETIC_DATA} generation"
         r"(?=\.?$| [—-]| (?:for|with|using|via) )|"
