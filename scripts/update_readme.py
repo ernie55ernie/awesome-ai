@@ -339,20 +339,31 @@ TRAINING_CLAUSE = re.compile(
 TRAINING_ACTION_START = re.compile(
     r"(?:fine[- ]?tune|post[- ]?train|train|generate|annotate|label|review|rank|rate)(?P<finite>s)?\b", re.I
 )
-TRAINING_ACTION_LINK = re.compile(rf"{TRAINING_SEPARATOR}(?:also |(?P<then>then ))?$", re.I)
+TRAINING_ACTION_LINK = re.compile(
+    rf"{TRAINING_SEPARATOR}(?:also |(?P<then>then ))?(?:can |uses? (?:it|them) to )?$", re.I
+)
 STUDY_NOUN = r"(?:surveys?|benchmarks?|comparisons?)"
 DATASET_NOUN = r"(?:data[- ]?sets?|corpus|corpora)"
 DATASET_OBJECT = rf"(?:a |the |your )?{DATASET_NOUN}"
-TRAINING_INPUT = re.compile(rf"\b(?:load|import|read|process|use)s? {DATASET_OBJECT}\b", re.I)
+DATASET_DETAILS = r"(?:of|for|with|using|containing|including|that (?:contain|include)s?)"
+DATASET_INPUT_VERB = r"(?:(?:load|import|read)(?:s|ing)?|process(?:es|ing)?)"
+# "Import your dataset to train" states a use. In "import a dataset
+# containing prompts to train", the purpose can belong to the prompts.
+TRAINING_INPUT = re.compile(
+    rf"\b(?:uses? {DATASET_OBJECT}|{DATASET_INPUT_VERB} {DATASET_OBJECT} to)\b", re.I
+)
 # An earlier action can supply inputs or measurements for a later one.
 TRAINING_PRIOR_STEP = re.compile(
-    rf"\b(?:(?:download|explore)s? {DATASET_OBJECT} (?:of|for)|"
-    r"(?:run|execute|use)s? (?:a |the )?benchmarks?)\b", re.I
+    rf"\b(?:(?:{DATASET_INPUT_VERB}|(?:download|explore|create|build|provide|offer)s?) "
+    rf"{DATASET_OBJECT} {DATASET_DETAILS}|"
+    r"(?:run(?:s|ning)?|(?:execut|us|compar|generat)(?:es?|ing)) (?:a |the )?benchmarks?|"
+    r"^benchmark on)\b", re.I
 )
-# Keep purposes across lists, as in "a benchmark to train, test and fine-tune LLMs".
+# Keep the subject of a study or the purpose of a dataset across commas.
 TRAINING_REFERENCE = re.compile(
-    rf"\b(?:{DATASET_NOUN} (?:(?:used|designed) )?(?:to|for|of)|"
-    rf"{STUDY_NOUN} to|"
+    rf"\b(?:{DATASET_NOUN} (?:(?:used|designed|created|built|generated|labell?ed) )?"
+    rf"(?:to|{DATASET_DETAILS})|"
+    rf"{STUDY_NOUN} (?:to|of|for|on|about|comparing|covering|evaluating)|"
     r"(?:lists?|collections?) of)\b", re.I
 )
 TRAINING_STUDY_PREFIX = re.compile(
@@ -365,6 +376,9 @@ TRAINING_STUDY_SUFFIX = re.compile(
     r",\s*(?:(?:an?|the) (?:[\w-]+ ){0,2}|(?:empirical|systematic|comparative) )?"
     rf"{STUDY_NOUN}\b(?!,| (?:and|or|but) )", re.I
 )
+# In a list of actions, "benchmark them" has a direct object. Keep titles
+# such as ", a benchmark" and ", benchmark of training speed" intact.
+BENCHMARK_ACTION = re.compile(r",\s*benchmarks?\s+(?!(?:of|for)\b)(?=\w)", re.I)
 LANGUAGE_MODEL = r"(?:llms?|(?:large |small )?language models?)"
 TRAINING_TARGET = rf"(?:(?:an?|any|your|\d+\+?) )?(?:open(?:-source)? )?(?:agentic )?{LANGUAGE_MODEL}"
 TRAINING_VERB = r"(?:fine[- ]?tune|post[- ]?train)s?"
@@ -467,9 +481,11 @@ CATEGORY_SIGNALS = {
         rf"(?:^|{TOOL_NOUN} for |(?:powered|based|driven) ){SYNTHETIC_DATA} generation"
         r"(?=\.?$| [—-]| (?:for|with|using|via) )|"
         rf"{DATA_LABELING} (?:component )?{TOOL_NOUN}|{TOOL_NOUN} for {DATA_LABELING}|"
+        rf"ai[- ]assisted {DATA_LABELING}(?=$|[,:;—]| (?:with|for|using|via|in|on) )|"
         rf"annotation {TOOL_NOUN} for {ML_CONTEXT}|"
         # "Multi-label dataset" describes a corpus. "Label datasets" is an action.
-        r"(?:annotat(?:es?|ing)|(?<!-)(?<!multi )(?<!single )(?:(?:auto|pre|re)-)?label(?:s|l?ing)?) "
+        r"(?:annotat(?:es?|ing)|(?<!-)(?<!multi )(?<!single )(?<!\bdata )"
+        r"(?:(?:auto|pre|re)-)?label(?:s|l?ing)?) "
         rf"(?:training (?:data|examples?)|datasets?|data for {ML_CONTEXT}))\b", re.I
     ),
     "LLM Evaluation": re.compile(
@@ -985,20 +1001,25 @@ def is_valid_repo(repo_info: dict[str, Any], *, activity_cutoff: dt.datetime) ->
 def is_training_capability(match: re.Match[str]) -> bool:
     """Distinguish a tool's own action from a dataset purpose or study subject."""
     clause = match.string
-    if TRAINING_STUDY_SUFFIX.search(clause[match.end():]):
+    action = TRAINING_ACTION_START.match(match[0])
+    suffix = clause[match.end():]
+    if action:
+        suffix = BENCHMARK_ACTION.sub(", ", suffix)
+    if TRAINING_STUDY_SUFFIX.search(suffix):
         return False
 
     # Only inspect the prefix. A dataset can be the object in "Label datasets".
     prefix = TRAINING_INPUT.sub("", clause[:match.start()])
-    action = TRAINING_ACTION_START.match(match[0])
     if action and (link := TRAINING_ACTION_LINK.search(prefix)):
-        if action["finite"]:
-            return True
         # "to train and fine-tune" shares a purpose. "Run benchmarks to
         # compare models, then fine-tune" starts a separate step.
         step = TRAINING_PRIOR_STEP.search(prefix)
-        if step and (link["then"] or not re.search(r"\bto\b", prefix[step.end():], re.I)):
+        if step and (
+            action["finite"] or link["then"] or not re.search(r"\bto\b", prefix[step.end():], re.I)
+        ):
             prefix = prefix[:step.start()]
+        if action["finite"]:
+            return not TRAINING_REFERENCE.search(prefix)
 
     if TRAINING_REFERENCE.search(prefix):
         return False
